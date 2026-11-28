@@ -1,0 +1,23 @@
+# Bubble Card native pop-up (hash #wijn) — wijnkelder (Vivino Cellar).
+type: custom:bubble-card
+card_type: pop-up
+buttons_position: left
+popup_mode: centered
+full_width_on_mobile: true
+width_desktop: 860px
+hash: '#wijn'
+name: Wijnkelder
+icon: mdi:glass-wine
+entity: sensor.gang_vivino_cellar_651553_total_bottles
+state_content: >-
+  {%- set t = states('sensor.gang_vivino_cellar_651553_total_bottles') | int(-1) -%}
+  {%- set r = states('sensor.gang_vivino_cellar_651553_ready_to_drink') | int(-1) -%}
+  {{ (t ~ ' flessen' ~ (' · ' ~ r ~ ' drinkklaar' if r >= 0 else '')) if t >= 0 else 'Onbekend' }}
+styles: |
+  .bubble-button-background { opacity: 1 !important; background-color: rgba(150,40,70,0.16) !important; }
+  .bubble-icon-container { background-color: rgba(150,40,70,0.24) !important; }
+  .bubble-state { font-size: 14px !important; font-weight: 500; color: #e0a0b4 !important; }
+cards:
+  - type: custom:vivino-cellar-card
+    default_tab: now
+    tabs: [now, pairing, cellar]

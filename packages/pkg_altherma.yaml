@@ -1,30 +1,6 @@
 # Author: Rob Sonke
 # https://github.com/robsonke/hass-config
 
-climate:
-  # https://github.com/zacs/ha-dualmodegeneric
-  - platform: dualmode_generic
-    name: Warmtepomp
-    unique_id: daikin_climate_control
-    target_sensor: sensor.indoor_temperature
-    min_temp: 19
-    # 24 so the summer/cooling target (input_number.hvac_summer_target_temperature
-    # = 24) is accepted. The old 23 ceiling was a winter/heating-era limit and
-    # made "HVAC - Check and reset the target temp of heat pump" fail every run
-    # with "Provided temperature 24.0 is not valid. Accepted range is 19.0 to 23.0".
-    max_temp: 24
-    heater: input_boolean.heating_downstairs
-    cooler: input_boolean.cooling_downstairs
-    target_temp: 21
-    target_temp_high: 23
-    target_temp_low: 19
-    cold_tolerance: 0.5
-    hot_tolerance: 0.5
-    precision: 0.5
-    initial_hvac_mode: "off"
-    min_cycle_duration:
-      minutes: 5
-
 # 30-minute run for the bathroom towel heaters. `restore: true` so the run
 # survives an HA restart: "Heating - Control heaters bathrooms" used to hold the
 # 30 minutes in an in-line `delay:`, and a restart mid-delay left both heaters
@@ -47,13 +23,6 @@ input_boolean:
   enable_automatic_hvac:
     name: Enable HVAC Automation
     icon: mdi:hvac
-  # These are fake heatpump devices to fool the thermostat entity
-  heating_downstairs:
-    name: Heating downstairs
-    icon: mdi:radiator
-  cooling_downstairs:
-    name: Cooling downstairs
-    icon: mdi:fan
   # Master switch for DHW solar scheduling. Tests `not is_state(..., 'on')`, not `is_state(..., 'off')`:
   # if missing/unavailable, fall back to the normal setpoint instead of the schedule logic.
   dhw_solar_scheduling:
@@ -66,32 +35,10 @@ input_boolean:
     icon: mdi:sine-wave
 
 input_number:
-  # Controls the hvac operation mode (cooling/heating/off)
-  hvac_heating_limit:
-    name: Minimale HVAC temperatuur
-    icon: mdi:fire-circle
-    min: 10
-    max: 30
-    step: 0.5
-    unit_of_measurement: "°C"
+  # Downstairs above this (with a hot forecast) switches the Daikin to cooling outside the heating season.
   hvac_cooling_limit:
     name: Maximale HVAC temperatuur
     icon: mdi:air-conditioner
-    min: 10
-    max: 30
-    step: 0.5
-    unit_of_measurement: "°C"
-
-  hvac_winter_target_temperature:
-    name: Winter temperatuur
-    icon: mdi:snowflake-thermometer
-    min: 10
-    max: 30
-    step: 0.5
-    unit_of_measurement: "°C"
-  hvac_summer_target_temperature:
-    name: Zomer temperatuur
-    icon: mdi:sun-thermometer
     min: 10
     max: 30
     step: 0.5
@@ -139,11 +86,11 @@ input_number:
     step: 15
     unit_of_measurement: min
 
-  # Comfort band downstairs. Last winter the house lived at ~19 °C (Jan 2026 daily means
-  # 18.7-19.7), so the band centres on 20, not the nominal 21 that was never reached.
-  # hvac_band_high doubles as the parked setpoint of the Daikin's own room thermostat.
+  # Comfort band downstairs. band_low is the one comfort setting on the dashboard; band_high follows
+  # at +2 K ("HVAC - Comfortband boven volgt onder") so the price and sun plan has room to shift heat.
+  # hvac_band_high plus hvac_daikin_sensor_bias is the parked setpoint of the Daikin's own thermostat.
   hvac_band_low:
-    name: Comfortband onder
+    name: Comforttemperatuur
     icon: mdi:thermometer-chevron-down
     min: 17
     max: 22
@@ -156,6 +103,16 @@ input_number:
     max: 24
     step: 0.5
     unit_of_measurement: "°C"
+  # The Daikin wall sensor reads 0.6-1 K above the downstairs mean. Kept at 0: at 1 K the Daikin ran
+  # on to 22 on its own sensor on a sunny day (Nov 2026), and offset -6 does not stop the compressor.
+  # Parking at band_high alone stops it near 20.5 on the mean, which floor heat and sun carry past.
+  hvac_daikin_sensor_bias:
+    name: Daikin sensorafwijking
+    icon: mdi:thermometer-plus
+    min: 0
+    max: 3
+    step: 0.5
+    unit_of_measurement: K
   # The Daikin keeps room control with its setpoint parked above the band, so its modulation
   # is a constant upward bias on the curve. This is the calibrated "quiet" offset that holds
   # 20.0 at net zero; every plan row is relative to it. Tuned in phase 2.
@@ -241,15 +198,8 @@ input_datetime:
     has_date: false
     has_time: true
 
-
-# No `homeassistant: customize:` block for the two Riemann-sum sensors below:
-# since 2021.9 the `integration` platform derives device_class energy, unit kWh
-# (from unit_prefix: k on a W source) and state_class total by itself. The block
-# only ever overrode its native `total` with `total_increasing`; both record
-# `sum` statistics, so dropping it is compatible.
-
 # Daily electrical total from the Shelly 3EM, which counts the backup heater and the pump;
-# the P1P2-derived sensor.altherma_energy_usage misses both (see sensor.altherma_power_true).
+# the P1P2 inverter current misses both (see sensor.altherma_power_true).
 utility_meter:
   altherma_heatpump_daily:
     source: sensor.shelly_warmtepomp_meter_total_active_energy
@@ -280,36 +230,13 @@ sensor:
     unique_id: downstairs_temperature
     type: mean
     round_digits: 1
+    # Eva's downstairs bedroom is left out: it runs ~3 K colder than the living area and pulled
+    # this mean, and with it the offset and the Daikin bias, down by ~0.7 K (Nov 2026).
     entity_ids:
       - sensor.climate_sensor_kitchen_temperature
       - sensor.climate_sensor_living_temperature
       - sensor.climate_sensor_office_temperature
-      - sensor.eva_slaapkamer_ikea_climate_sensor_eva_temperature
       - sensor.indoor_temperature
-  - platform: min_max
-    name: Upstairs Temperature
-    unique_id: upstairs_temperature
-    type: mean
-    round_digits: 1
-    entity_ids:
-      - sensor.climate_sensor_masterbedroom_temperature
-      - sensor.climate_sensor_eva_temperature
-      - sensor.climate_sensor_noa_temperature
-      - sensor.climate_sensor_guestroom_temperature
-  - platform: integration
-    source: sensor.altherma_power_usage
-    name: Altherma Energy Usage
-    unique_id: altherma_energy_usage
-    method: left
-    unit_prefix: k
-    round: 2
-  - platform: integration
-    source: sensor.altherma_power_usage_secundary
-    name: Altherma Energy Usage Secundary
-    unique_id: altherma_energy_usage_secundary
-    method: left
-    unit_prefix: k
-    round: 2
   # max_sub_interval matters: thermal power holds one value for long stretches of a run, and
   # without it a left Riemann sum does not advance until the source changes.
   - platform: integration
@@ -492,27 +419,6 @@ template:
         {% else %}
           mdi:fan
         {% endif %}
-    - unique_id: altherma_inv_primary_current
-      name: Altherma INV primary current
-      device_class: current
-      state_class: measurement
-      unit_of_measurement: A
-      state: "{{ state_attr('sensor.althermasensors', 'INV primary current (A)') | float(default=0) }}"
-      icon: mdi:current-ac
-    - unique_id: altherma_inv_secundary_current
-      name: Altherma INV secundary current
-      device_class: current
-      state_class: measurement
-      unit_of_measurement: A
-      state: "{{ state_attr('sensor.althermasensors', 'INV secondary current (A)') | float(default=0) }}"
-      icon: mdi:current-ac
-    - unique_id: altherma_voltage_n_phase
-      name: Altherma Voltage N-phase
-      device_class: voltage
-      state_class: measurement
-      unit_of_measurement: V
-      state: "{{ state_attr('sensor.althermasensors', 'Voltage (N-phase) (V)') | int(default=0) }}"
-      icon: mdi:power-socket-eu
     - unique_id: altherma_flow_sensor
       name: Altherma Flow Sensor
       state_class: measurement
@@ -526,13 +432,6 @@ template:
       unit_of_measurement: °C
       state: "{{ state_attr('sensor.althermasensors', 'Leaving water temp. before BUH (R1T)') | float(default=0) }}"
       icon: mdi:thermometer
-    - unique_id: altherma_leaving_water_temp_after_buh_r1t
-      name: Altherma Leaving water temp. after BUH (R2T)
-      device_class: temperature
-      state_class: measurement
-      unit_of_measurement: °C
-      state: "{{ state_attr('sensor.althermasensors', 'Leaving water temp. after BUH (R2T)') | float(default=0) }}"
-      icon: mdi:thermometer
     - unique_id: altherma_inlet_water_temp
       name: Altherma Inlet water temp.(R4T)
       device_class: temperature
@@ -540,60 +439,6 @@ template:
       unit_of_measurement: °C
       state: "{{ state_attr('sensor.althermasensors', 'Inlet water temp.(R4T)') | float(default=0) }}"
       icon: mdi:thermometer
-    - unique_id: altherma_power_usage
-      name: Altherma Power Usage
-      device_class: power
-      state_class: measurement
-      unit_of_measurement: W
-      state: "{{ states('sensor.altherma_inv_primary_current') | float(default=0) * states('sensor.altherma_voltage_n_phase') | int(default=0) }}"
-      icon: mdi:flash
-    - unique_id: altherma_power_usage_secundary
-      name: Altherma Power Usage Secundary
-      device_class: power
-      state_class: measurement
-      unit_of_measurement: W
-      state: "{{ states('sensor.altherma_inv_secundary_current') | float(default=0) * states('sensor.altherma_voltage_n_phase') | int(default=0) }}"
-      icon: mdi:flash
-    # COP = thermal/electrical output from the same flow/dT pair; COP uses the primary inverter current, COP2 the
-    # secondary ÷3 for the three phases. Used to divide unguarded and raise ZeroDivisionError when mode read Heating
-    # before current caught up. `availability` now guards the division (renders only once non-zero) and keeps
-    # zero-readings out of the recorded COP statistic.
-    - unique_id: altherma_cop
-      name: Altherma COP
-      unit_of_measurement: 'COP'
-      state_class: measurement
-      availability: >
-        {{ is_state('sensor.altherma_operation_mode', 'Heating')
-           and has_value('sensor.altherma_flow_sensor')
-           and has_value('sensor.altherma_leaving_water_temp_before_buh_r1t')
-           and has_value('sensor.altherma_inlet_water_temp_r4t')
-           and states('sensor.altherma_inv_primary_current') | float(0) > 0
-           and states('sensor.altherma_voltage_n_phase') | float(0) > 0 }}
-      state: >
-        {% set thermal = states('sensor.altherma_flow_sensor') | float(0) * 0.06 * 1.16
-           * (states('sensor.altherma_leaving_water_temp_before_buh_r1t') | float(0)
-              - states('sensor.altherma_inlet_water_temp_r4t') | float(0)) %}
-        {% set electrical = states('sensor.altherma_inv_primary_current') | float(0)
-           * states('sensor.altherma_voltage_n_phase') | float(0) / 1000 %}
-        {{ (thermal / electrical) | round(2) }}
-    - unique_id: altherma_cop2
-      name: Altherma COP2
-      unit_of_measurement: 'COP'
-      state_class: measurement
-      availability: >
-        {{ is_state('sensor.altherma_operation_mode', 'Heating')
-           and has_value('sensor.altherma_flow_sensor')
-           and has_value('sensor.altherma_leaving_water_temp_before_buh_r1t')
-           and has_value('sensor.altherma_inlet_water_temp_r4t')
-           and states('sensor.altherma_inv_secundary_current') | float(0) > 0
-           and states('sensor.altherma_voltage_n_phase') | float(0) > 0 }}
-      state: >
-        {% set thermal = states('sensor.altherma_flow_sensor') | float(0) * 0.06 * 1.16
-           * (states('sensor.altherma_leaving_water_temp_before_buh_r1t') | float(0)
-              - states('sensor.altherma_inlet_water_temp_r4t') | float(0)) %}
-        {% set electrical = states('sensor.altherma_inv_secundary_current') | float(0) / 3
-           * states('sensor.altherma_voltage_n_phase') | float(0) / 1000 %}
-        {{ (thermal / electrical) | round(2) }}
 
     # dhw_phase is the single source of truth for phase logic (off / morning / charging / coasting); dhw_target_setpoint
     # only translates the phase to a temperature. Tests `not is_state(..., 'on')`, not `is_state(..., 'off')`, so a
@@ -745,7 +590,7 @@ template:
           0
         {% endif %}
 
-    # Energy-integrated ratios — the number the instantaneous sensor.altherma_cop cannot give.
+    # Energy-integrated ratios: a daily SCOP rather than an instantaneous COP.
     # Space electrical is the Shelly daily total minus the DHW share, so there is one less
     # integration to keep consistent. Guarded so an early-morning zero never divides.
     - unique_id: altherma_scop_space_daily
@@ -781,6 +626,10 @@ template:
     # Translates the plan to "the offset that should be active now", then applies the guards.
     # Deliberately dumb, like sensor.dhw_target_setpoint: one place to read. Not heating -> 0,
     # no room reading -> neutral with guards off; both land on the Daikin's own curve.
+    # min_max averages whichever members have reported, so after a restart the mean is briefly
+    # a single room (16.8 seen). Fewer than all-but-one members counts as no reading.
+    # Boosts taper inside the band (max +1 from lo+0.5, none from mid): floor heat lags ~2 h, and a
+    # +3 sun block at 20.7 with sun on the windows carried the room to 22.2 (Nov 2026).
     - unique_id: hvac_offset_target
       name: HVAC Offset Target
       state_class: measurement
@@ -793,7 +642,10 @@ template:
           {% set bs = today_at(b.start) %}
           {% if bs <= now() < bs + timedelta(minutes=30) %}{% set ns.base = b.base | int(0) %}{% endif %}
         {% endfor %}
-        {% set t = states('sensor.downstairs_temperature') | float(none) %}
+        {% set members = state_attr('sensor.downstairs_temperature', 'entity_id') or [] %}
+        {% set live = members | select('has_value') | list | count %}
+        {% set t = states('sensor.downstairs_temperature') | float(none)
+                   if live >= (members | count) - 1 else none %}
         {% set lo = states('input_number.hvac_band_low') | float(19.0) %}
         {% set hi = states('input_number.hvac_band_high') | float(21.5) %}
         {% set neutral = states('input_number.hvac_offset_neutral') | float(0) %}
@@ -804,6 +656,8 @@ template:
           {% elif t < lo - 0.5 %}{% set adj = 2 %}
           {% elif t < lo %}{% set adj = [ns.base, 0] | max %}
           {% elif t > hi %}{% set adj = -6 %}
+          {% elif t >= (lo + hi) / 2 %}{% set adj = [ns.base, 0] | min %}
+          {% elif t >= lo + 0.5 %}{% set adj = [ns.base, 1] | min %}
           {% else %}{% set adj = ns.base %}
           {% endif %}
           {{ [[neutral + adj, -10] | max, 4] | min | round(0) | int }}
@@ -832,10 +686,6 @@ template:
           {{ ns.v }}
 
   - binary_sensor:
-    - unique_id: altherma_main_pump
-      name: Altherma Main pump
-      state: >
-        {{ is_state_attr('sensor.althermasensors', 'Main pump', 'ON') }}
     # The backup heater is resistive and invisible to the inverter current. Either step on
     # means COP-1 electricity is flowing; history_stats turns this into hours per day.
     - unique_id: altherma_buh_active

@@ -18,9 +18,16 @@ state_content: >-
   {%- set o = m | selectattr('state','eq','on') | list | count -%}
   {{ 'Alles uit' if o == 0 else o ~ ' aan · ' ~ (m | count - o) ~ ' uit' }}
 styles: |
+  /* Bubble Card fills a light without colour (dimmers, plugs) or a near-white one with this variable.
+     Set to the 2202 K Hue colour so every warm-white light reads the same; real colours are untouched. */
+  :host, .bubble-pop-up, .bubble-pop-up-container { --bubble-light-white-color: rgb(255, 146, 39); }
   .bubble-button-background { opacity: 1 !important; background-color: ${['light.dimmer_corridor','light.toilet_upstairs_light','light.bedroom_sonos_light','light.dimmer_masterbed','light.dimmer_mastercloset','light.dimmer_masterbath','light.dimmer_eva','light.dimmer_bathroom','light.dimmer_noa','light.dimmer_guestroom'].some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.13)' : 'rgba(255,255,255,0.04)'} !important; }
   .bubble-icon-container { background-color: ${['light.dimmer_corridor','light.toilet_upstairs_light','light.bedroom_sonos_light','light.dimmer_masterbed','light.dimmer_mastercloset','light.dimmer_masterbath','light.dimmer_eva','light.dimmer_bathroom','light.dimmer_noa','light.dimmer_guestroom'].some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
   .bubble-state { font-size: 14px !important; font-weight: 500; color: ${['light.dimmer_corridor','light.toilet_upstairs_light','light.bedroom_sonos_light','light.dimmer_masterbed','light.dimmer_mastercloset','light.dimmer_masterbath','light.dimmer_eva','light.dimmer_bathroom','light.dimmer_noa','light.dimmer_guestroom'].some(e => hass.states[e]?.state === 'on') ? '#f0cf8f' : '#9b9aac'} !important; }
+# Bubble Card resolves the slider fill to a fixed RGB against the page root, so the pop-up variable above
+# cannot reach it. Lights without a real colour get the darkened 2202 K Hue fill, like the Hue tiles.
+x-warm-fill: &warm_fill |
+    .bubble-range-fill.slider-use-light-color { ${['hs','xy','rgb','rgbw','rgbww'].includes(hass.states[entity]?.attributes?.color_mode) ? '' : 'background-color: rgb(214, 123, 33) !important;'} }
 cards:
   - type: custom:bubble-card
     card_type: separator
@@ -34,6 +41,8 @@ cards:
         button_type: slider
         entity: light.dimmer_corridor
         name: Overloop
+        icon: mdi:stairs
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -44,6 +53,8 @@ cards:
         button_type: slider
         entity: light.toilet_upstairs_light
         name: Toilet
+        icon: mdi:toilet
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -61,6 +72,8 @@ cards:
         button_type: slider
         entity: light.bedroom_sonos_light
         name: Bedlamp Sonos
+        icon: mdi:speaker
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -71,6 +84,8 @@ cards:
         button_type: slider
         entity: light.dimmer_masterbed
         name: Slaapkamer
+        icon: mdi:bed-king
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -81,6 +96,8 @@ cards:
         button_type: slider
         entity: light.dimmer_mastercloset
         name: Inloopkast
+        icon: mdi:hanger
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -91,6 +108,8 @@ cards:
         button_type: slider
         entity: light.dimmer_masterbath
         name: Douche
+        icon: mdi:shower-head
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -108,6 +127,8 @@ cards:
         button_type: slider
         entity: light.dimmer_eva
         name: Eva
+        icon: mdi:alpha-e-circle-outline
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -118,6 +139,8 @@ cards:
         button_type: slider
         entity: light.dimmer_bathroom
         name: Badkamer
+        icon: mdi:bathtub
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -128,6 +151,8 @@ cards:
         button_type: slider
         entity: light.dimmer_noa
         name: Noa
+        icon: mdi:alpha-n-circle-outline
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -138,6 +163,8 @@ cards:
         button_type: slider
         entity: light.dimmer_guestroom
         name: Logeerkamer
+        icon: mdi:bag-suitcase
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }

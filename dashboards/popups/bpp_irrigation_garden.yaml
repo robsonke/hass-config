@@ -20,6 +20,7 @@ state_content: >-
   {%- for e, lbl in zones.items() -%}{%- if ns.on is none and is_state(e,'on') -%}{%- set ns.on = lbl -%}{%- endif -%}{%- endfor -%}
   {%- if ns.on is not none -%}Sproeit: {{ ns.on }}
   {%- elif is_state('switch.irrigation_main_switch','on') -%}Sproeit nu
+  {%- elif is_state('input_boolean.irrigation_winter_mode','on') -%}Winterstand
   {%- elif is_state('input_boolean.irrigation_plan_enable','on') -%}Planning aan · start {{ states('input_datetime.irrigation_start_time')[:5] }}
   {%- else -%}Uit
   {%- endif -%}
@@ -86,6 +87,19 @@ cards:
           .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(45,170,115,0.14)' : 'rgba(255,255,255,0.04)'} !important; }
           .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(45,170,115,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
           .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#9ed9bd' : '#8f8e9e'} !important; }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: input_boolean.irrigation_winter_mode
+        name: Winterstand
+        icon: mdi:snowflake
+        card_layout: large
+        tap_action: { action: toggle }
+        state_content: "{{ 'aan' if is_state('input_boolean.irrigation_winter_mode','on') else 'uit' }}"
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
+          .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'} !important; }
+          .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#82bbf0' : '#8f8e9e'} !important; }
   # ── zones (tap = sproei nu, kalender = in/uit plan) ───────────────
   - type: custom:bubble-card
     card_type: separator
@@ -101,7 +115,7 @@ cards:
         name: Achter links
         icon: mdi:sprinkler-variant
         card_layout: large
-        tap_action: { action: toggle }
+        tap_action: { action: perform-action, perform_action: switch.toggle, target: { entity_id: switch.valve_4_achter_links } }
         hold_action: { action: more-info }
         sub_button:
           - entity: switch.valve_4_achter_links_enabled
@@ -126,7 +140,7 @@ cards:
         name: Achter rechts
         icon: mdi:sprinkler-variant
         card_layout: large
-        tap_action: { action: toggle }
+        tap_action: { action: perform-action, perform_action: switch.toggle, target: { entity_id: switch.valve_3_achter_rechts } }
         hold_action: { action: more-info }
         sub_button:
           - entity: switch.valve_3_achter_rechts_enabled
@@ -151,7 +165,7 @@ cards:
         name: Terras midden
         icon: mdi:sprinkler-variant
         card_layout: large
-        tap_action: { action: toggle }
+        tap_action: { action: perform-action, perform_action: switch.toggle, target: { entity_id: switch.valve_1_terras_midden } }
         hold_action: { action: more-info }
         sub_button:
           - entity: switch.valve_1_terras_midden_enabled
@@ -176,7 +190,7 @@ cards:
         name: Terras zijkant
         icon: mdi:sprinkler-variant
         card_layout: large
-        tap_action: { action: toggle }
+        tap_action: { action: perform-action, perform_action: switch.toggle, target: { entity_id: switch.valve_2_terras_zijkant } }
         hold_action: { action: more-info }
         sub_button:
           - entity: switch.valve_2_terras_zijkant_enabled

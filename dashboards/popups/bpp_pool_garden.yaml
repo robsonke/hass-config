@@ -224,9 +224,9 @@ cards:
   - type: custom:bubble-card
     card_type: button
     button_type: switch
-    entity: input_boolean.enable_pool_automations
-    name: Automatische aansturing
-    icon: mdi:cog-outline
+    entity: input_boolean.pool_winter_mode
+    name: Winterstand
+    icon: mdi:snowflake
     card_layout: large
   # ── camera ────────────────────────────────────────────────────────
   - type: custom:bubble-card

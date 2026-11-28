@@ -105,13 +105,57 @@ cards:
   - type: map
     default_zoom: 16
     dark_mode: true
-    hours_to_show: 12
+    hours_to_show: 72
     entities:
       - person.rob
+      - device_tracker.findmy_tas_rob
+      - device_tracker.findmy_bagage_rob
+    # The popup grid gives a map 4 rows (248px) by default; 22em is 308px and spilled over the next card.
+    grid_options: { rows: 5 }
     uix:
       style:
         .: "#root {\n  height: 22em;\n  padding-bottom: 0 !important;\n}\nha-icon-button {\n  color: var(--primary-color);\n  zoom: 140%;\n  margin-left: -0.2em;\n}\nha-card {\n  border-radius: 22px;\n  transition: none;\n  height: 22em !important;\n}\n"
         ha-map$: "#map {\n  background-color: #191919 !important;\n}\n.leaflet-control-attribution {\n  display: none;\n}\n.leaflet-bar a {\n  background-color: rgba(115, 123, 124, 0.2) !important;\n  color: #9da0a2 !important;\n  backdrop-filter: blur(0.25em);\n  zoom: 140%;\n}\n.leaflet-pane.leaflet-tile-pane {\n  filter: invert(0.95) grayscale(0.95) contrast(95%);\n}"
+  # ── spullen (AirTags) ─────────────────────────────────────────────
+  - type: custom:bubble-card
+    card_type: separator
+    name: Spullen
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: device_tracker.findmy_tas_rob
+        name: Tas
+        icon: mdi:bag-personal
+        card_layout: large
+        tap_action: { action: more-info }
+        sub_button:
+          - entity: sensor.huis_tas_rob_battery
+            show_state: true
+            show_name: false
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: ${state === 'home' ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
+          .bubble-icon-container { background-color: ${state === 'home' ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'} !important; }
+          .bubble-state { font-size: 12.5px !important; color: ${state === 'home' ? '#7db8ec' : '#8f8e9e'} !important; }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: device_tracker.findmy_bagage_rob
+        name: Bagage
+        icon: mdi:bag-suitcase
+        card_layout: large
+        tap_action: { action: more-info }
+        sub_button:
+          - entity: sensor.bagage_rob_battery
+            show_state: true
+            show_name: false
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: ${state === 'home' ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
+          .bubble-icon-container { background-color: ${state === 'home' ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'} !important; }
+          .bubble-state { font-size: 12.5px !important; color: ${state === 'home' ? '#7db8ec' : '#8f8e9e'} !important; }
   # ── verloop ───────────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator

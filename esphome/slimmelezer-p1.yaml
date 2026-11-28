@@ -74,16 +74,16 @@ sensor:
     power_delivered:
       name: "Power Consumed"
       accuracy_decimals: 3
-      # Apply default filters on all sensors, this limits the number of state changes in HA
+      # Unit is kW: delta 0.01 = 10 W. A delta of 1 would hide every change below 1000 W.
       filters:
         - throttle: 5s
-        - delta: 1
+        - delta: 0.01
     power_returned:
       name: "Power Produced"
       accuracy_decimals: 3
       filters:
         - throttle: 5s
-        - delta: 1
+        - delta: 0.01
     electricity_failures:
       name: "Electricity Failures"
       icon: mdi:alert

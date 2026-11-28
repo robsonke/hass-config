@@ -7,7 +7,6 @@ automation: !include ../automations.yaml
 script: !include ../scripts.yaml
 
 shell_command:
-  convert_lovelace: "python /config/utils/json2yaml.py /config/.storage/lovelace /config/lovelace-ui.yaml"
   refresh_lovelace: "touch /config/dashboards/bubble-dashboard.yaml /config/dashboards/backdoor-dashboard.yaml"
   prune_message_snapshots: "find /config/www/messages -name evabed_*.jpg -mmin +120 -delete"
 
@@ -52,8 +51,6 @@ ios:
 input_text:
   camera_analysis:
     name: Camera Event Analysis
-  unavailable_entities_temp_state:
-    name: Temp variable used in an automation
 
 # Custom homekit config currently not supported by the integration page
 homekit:
@@ -66,7 +63,7 @@ homekit:
         - light.keuken
         - light.kitchendesk_light
         - light.office_light
-        - light.socket1_light_corner
+        - light.floor_lamp
         - light.socket2_light_couch
         - light.dining_light
         - light.diningtable_light
@@ -225,21 +222,39 @@ group:
       - sensor.althermasensors
 
 template:
-  # important entities; what counts as offline, stuck lux sensors included, is in custom_templates/monitored.jinja
+  # Offline members of group.monitored_entities. A stuck lux sensor counts too: it never goes unavailable on its
+  # own (see the stuck sensors in pkg_lights). Keep the id list in state and names identical.
   - sensor:
     - unique_id: unavailable_entities
       name: Unavailable Entities
       attributes:
         last_update: "{{ now() }}"
+        # Device name plus entity name, like the frontend; friendly_name is no longer set on most entities.
         names: >-
-          {% from 'names.jinja' import full_name %}{% from 'monitored.jinja' import offline_monitored %}
-          {{ offline_monitored() | from_json | map('apply', full_name) | join(', ') | truncate(252) or 'Online' }}
-        count: >-
-          {% from 'monitored.jinja' import offline_monitored %}{{ offline_monitored() | from_json | count }}
+          {%- set ids = expand('group.monitored_entities')
+                  | selectattr('state', 'in', ['unavailable', 'unknown', 'none'])
+                  | map(attribute='entity_id') | list
+                + (['sensor.light_sensor_living_illuminance']
+                   if is_state('binary_sensor.light_sensor_living_stuck', 'on') else [])
+                + (['sensor.light_sensor_garden_illuminance']
+                   if is_state('binary_sensor.light_sensor_garden_stuck', 'on') else []) -%}
+          {%- set ns = namespace(n=[]) -%}
+          {%- for e in ids | unique -%}
+            {%- set en = entity_name(e) or '' -%}{%- set dn = device_name(e) or '' -%}
+            {%- set ns.n = ns.n + [(dn or e) if not en else (en if not dn or dn in en else dn ~ ' ' ~ en)] -%}
+          {%- endfor -%}
+          {{ ns.n | join(', ') | truncate(252) or 'Online' }}
       state_class: measurement
       unit_of_measurement: entities
       state: >-
-        {% from 'monitored.jinja' import offline_monitored %}{{ offline_monitored() | from_json | count }}
+        {%- set ids = expand('group.monitored_entities')
+                | selectattr('state', 'in', ['unavailable', 'unknown', 'none'])
+                | map(attribute='entity_id') | list
+              + (['sensor.light_sensor_living_illuminance']
+                 if is_state('binary_sensor.light_sensor_living_stuck', 'on') else [])
+              + (['sensor.light_sensor_garden_illuminance']
+                 if is_state('binary_sensor.light_sensor_garden_stuck', 'on') else []) -%}
+        {{ ids | unique | list | count }}
 
     - unique_id: evabed_sound_level_alert_threshold
       name: Evabed Sound Level Alert Threshold
@@ -262,7 +277,8 @@ template:
       # Counts entities that look like a REAL fault, not merely unset: `unavailable` counts in ANY domain;
       # `unknown`/`none` count ONLY in domains meant to hold a value (whitelist below) —
       # button/event/notify/stt/tts/text/scene/Zigbee-config never hold a state until first use. IGNORE_RE also drops
-      # expected-absent entities (plate sensors, laptop_firefox, BBQ probes/Inkbird, seasonal lights, spare sockets).
+      # expected-absent entities (plate sensors, laptop_firefox, BBQ probes/Inkbird, seasonal lights, spare sockets,
+      # the Christmas Shelly 3-1 — its sibling shelly_plug_s_gen3_2 is the winecooler and must still count).
       # NOT ignored: ESPHome voice satellites — down means a real fault.
       - unique_id: all_unavailable_entities
         name: All Unavailable Entities
@@ -272,7 +288,7 @@ template:
           {% set value_domains = ['sensor','binary_sensor','climate','cover','light','switch',
              'lock','media_player','device_tracker','person','alarm_control_panel','vacuum',
              'fan','water_heater','humidifier','weather','calendar'] %}
-          {% set ignore_re = '(_last_recognized_plate$|laptop_firefox|probe_[0-9]|tuin_bbq|inkbird|^light\\.kerst_|_spare[0-9])' %}
+          {% set ignore_re = '(_last_recognized_plate$|laptop_firefox|probe_[0-9]|tuin_bbq|inkbird|^light\\.kerst_|_spare[0-9]|shelly_plug_s_gen3_1$)' %}
           {% set ignored = state_attr('group.ignored_entities','entity_id') or [] %}
           {% set ns = namespace(n=0) %}
           {% for s in states if s.domain != 'group'
@@ -292,7 +308,7 @@ template:
         # three in step.
         attributes:
           unavailable: >
-            {% set ignore_re = '(_last_recognized_plate$|laptop_firefox|probe_[0-9]|tuin_bbq|inkbird|^light\\.kerst_|_spare[0-9])' %}
+            {% set ignore_re = '(_last_recognized_plate$|laptop_firefox|probe_[0-9]|tuin_bbq|inkbird|^light\\.kerst_|_spare[0-9]|shelly_plug_s_gen3_1$)' %}
             {% set ignored = state_attr('group.ignored_entities','entity_id') or [] %}
             {{ states | rejectattr('domain','eq','group')
                | selectattr('state','eq','unavailable')
@@ -303,7 +319,7 @@ template:
             {% set value_domains = ['sensor','binary_sensor','climate','cover','light','switch',
                'lock','media_player','device_tracker','person','alarm_control_panel','vacuum',
                'fan','water_heater','humidifier','weather','calendar'] %}
-            {% set ignore_re = '(_last_recognized_plate$|laptop_firefox|probe_[0-9]|tuin_bbq|inkbird|^light\\.kerst_|_spare[0-9])' %}
+            {% set ignore_re = '(_last_recognized_plate$|laptop_firefox|probe_[0-9]|tuin_bbq|inkbird|^light\\.kerst_|_spare[0-9]|shelly_plug_s_gen3_1$)' %}
             {% set ignored = state_attr('group.ignored_entities','entity_id') or [] %}
             {{ states | selectattr('state','in',['unknown','none'])
                | selectattr('domain','in',value_domains)
@@ -356,12 +372,6 @@ sensor:
     json_attributes:
       - body
     scan_interval: 21600
-
-  - platform: time_date
-    display_options:
-      - 'time'
-      - 'date'
-      - 'date_time'
 
   - platform: statistics
     unique_id: evabed_sound_level_mean

@@ -1,5 +1,5 @@
 # Bubble Card native pop-up (hash #klimaat-beneden) — Klimaat tile (Beneden).
-# Bubble climate card (warmtepomp) + Verwarmen/Koelen toggles + settings expander + graphs.
+# Comfort slider + operating mode + offset control + settings expander + graphs.
 type: custom:bubble-card
 card_type: pop-up
 buttons_position: left
@@ -11,66 +11,51 @@ hash: '#klimaat-beneden'
 auto_close: 60000
 name: Koeling en verwarming beneden
 icon: mdi:thermostat
-# header = beneden temp + heatpump action (warm = verwarmt, blauw = koelt, dim = uit)
+# Header: downstairs mean, the comfort band the offset steers to, and what the Daikin is doing.
+# sensor.altherma_operation_mode is ESPAltherma's live mode: Heating, Cooling or Fan Only (idle).
 entity: sensor.downstairs_temperature
 state_content: >-
   {%- set t = states('sensor.downstairs_temperature') | float(-99999) -%}
   {%- set tt = ((('%.1f' | format(t)) | replace('.', ',')) ~ '°C') if t != -99999 else '—' -%}
-  {%- set a = state_attr('climate.warmtepomp','hvac_action') -%}
-  {{ 'Beneden ' ~ tt ~ (' · verwarmt' if a == 'heating' else (' · koelt' if a == 'cooling' else '')) }}
+  {%- set lo = states('input_number.hvac_band_low') | float(-1) -%}
+  {%- set hi = states('input_number.hvac_band_high') | float(-1) -%}
+  {%- set band = (' · band ' ~ ('%g' % lo) | replace('.', ',') ~ '–' ~ ('%g' % hi) | replace('.', ',')) if lo >= 0 and hi >= 0 else '' -%}
+  {%- set a = states('sensor.altherma_operation_mode') -%}
+  {{ 'Beneden ' ~ tt ~ band ~ (' · verwarmt' if a == 'Heating' else (' · koelt' if a == 'Cooling' else '')) }}
 styles: |
-  .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const a = hass.states['climate.warmtepomp']?.attributes?.hvac_action; return a === 'heating' ? 'rgba(240,195,95,0.13)' : a === 'cooling' ? 'rgba(55,138,221,0.14)' : 'rgba(255,255,255,0.04)'; })()} !important; }
-  .bubble-icon-container { background-color: ${(() => { const a = hass.states['climate.warmtepomp']?.attributes?.hvac_action; return a === 'heating' ? 'rgba(240,195,95,0.20)' : a === 'cooling' ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'; })()} !important; }
+  .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const a = hass.states['sensor.altherma_operation_mode']?.state; return a === 'Heating' ? 'rgba(240,195,95,0.13)' : a === 'Cooling' ? 'rgba(55,138,221,0.14)' : 'rgba(255,255,255,0.04)'; })()} !important; }
+  .bubble-icon-container { background-color: ${(() => { const a = hass.states['sensor.altherma_operation_mode']?.state; return a === 'Heating' ? 'rgba(240,195,95,0.20)' : a === 'Cooling' ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'; })()} !important; }
   .bubble-state {
     font-size: 14px !important; font-weight: 500;
-    color: ${(() => { const a = hass.states['climate.warmtepomp']?.attributes?.hvac_action; return a === 'heating' ? '#f0cf8f' : a === 'cooling' ? '#82bbf0' : '#9ed9bd'; })()} !important;
+    color: ${(() => { const a = hass.states['sensor.altherma_operation_mode']?.state; return a === 'Heating' ? '#f0cf8f' : a === 'Cooling' ? '#82bbf0' : '#9ed9bd'; })()} !important;
   }
 cards:
-  # ── warmtepomp thermostaat ────────────────────────────────────────
+  # ── comfort: the one setting; the band top follows at +2 K ──────────
   - type: custom:bubble-card
     card_type: separator
-    name: Warmtepomp
+    name: Comfort
   - type: custom:bubble-card
-    card_type: climate
-    entity: climate.warmtepomp
-    name: Warmtepomp
+    card_type: button
+    button_type: slider
+    entity: input_number.hvac_band_low
+    name: Comforttemperatuur
+    icon: mdi:home-thermometer
+    card_layout: large
     hold_action: { action: more-info }
-  # ── modus (verwarmen warm, koelen blauw) ──────────────────────────
+    state_content: >-
+      {%- set s = states('input_number.hvac_band_low') | float(-1) -%}
+      {%- set t = states('sensor.downstairs_temperature') | float(-99999) -%}
+      {{ (('%.1f' | format(s)) | replace('.', ',') ~ '°C') if s >= 0 else '—' }} · nu {{ ((('%.1f' | format(t)) | replace('.', ',')) ~ '°C') if t != -99999 else '—' }}
+  # ── modus: the Daikin's own operating mode, normally set by the season automation ───
   - type: custom:bubble-card
     card_type: separator
     name: Modus
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        entity: input_boolean.heating_downstairs
-        name: Verwarmen
-        icon: mdi:fire
-        card_layout: large
-        tap_action: { action: toggle }
-        hold_action: { action: more-info }
-        state_content: "{{ 'aan' if is_state('input_boolean.heating_downstairs','on') else 'uit' }}"
-        styles: |
-          .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(240,195,95,0.14)' : 'rgba(255,255,255,0.04)'} !important; }
-          .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(240,195,95,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
-          .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#f0cf8f' : '#8f8e9e'} !important; }
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        entity: input_boolean.cooling_downstairs
-        name: Koelen
-        icon: mdi:snowflake
-        card_layout: large
-        tap_action: { action: toggle }
-        hold_action: { action: more-info }
-        state_content: "{{ 'aan' if is_state('input_boolean.cooling_downstairs','on') else 'uit' }}"
-        styles: |
-          .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
-          .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'} !important; }
-          .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#7db8ec' : '#8f8e9e'} !important; }
+  - type: custom:bubble-card
+    card_type: select
+    entity: select.operation_mode
+    name: Bedrijfsmodus
+    icon: mdi:sun-snowflake-variant
+    card_layout: large
   # ── sturing: what the offset plan is doing, and the switch that lets it write ──────────
   - type: custom:bubble-card
     card_type: separator
@@ -131,21 +116,12 @@ cards:
         show_header_toggle: false
         entities:
           - entity: switch.climate_control
-          - entity: select.operation_mode
           - entity: sensor.downstairs_temperature
           - type: divider
-          - entity: input_number.hvac_winter_target_temperature
-            name: Streeftemperatuur winter
-          - entity: input_number.hvac_summer_target_temperature
-            name: Streeftemperatuur zomer
-          - type: divider
-          - entity: schedule.hvac_schedule
           - entity: input_boolean.enable_automatic_hvac
           - type: divider
-          - entity: input_number.hvac_band_low
-            name: Comfortband onder
-          - entity: input_number.hvac_band_high
-            name: Comfortband boven
+          - entity: input_number.hvac_daikin_sensor_bias
+            name: Daikin sensorafwijking
           - entity: input_number.hvac_offset_neutral
             name: Offset neutraal
           - entity: input_number.hvac_solar_surplus_threshold

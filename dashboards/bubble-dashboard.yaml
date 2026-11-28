@@ -1,4 +1,4 @@
-# Shared decluttering-card templates (sonos_popup, light_button, …) so popups
+# Shared decluttering-card templates (sonos_popup, …) so popups
 # opened from this dashboard can resolve them — same file the main dashboard uses.
 decluttering_templates: !include ../templates/decluttering_templates.yaml
 
@@ -39,9 +39,32 @@ views:
               - condition: screen
                 media_query: "(max-width: 767px)"
             grid_options: { columns: full, rows: 1 }
-          # Bubble Weather (Square layout with forecast)
-          # Responsive pair, same approach as the agenda below: full 5-day
-          # forecast on tablet/desktop, a shorter 3-day one on phones.
+          # Clock tile, desktop only: hours stacked over minutes, Dutch date, from the local bubble_big_clock
+          # module. Width budget of the 36-col header: clock 4 + Weer 12 + Agenda 8 + right column 12.
+          - type: custom:bubble-card
+            card_type: button
+            button_type: name
+            card_layout: large
+            name: Klok
+            show_icon: false
+            show_name: false
+            tap_action: &agenda_tap { action: navigate, navigation_path: '#agenda' }
+            button_action:
+              tap_action: *agenda_tap
+            modules:
+              - bubble_big_clock
+            # A slightly deeper shade of the agenda's Dusk Bokeh, so the two tiles read as a pair.
+            styles: |
+              .bubble-button-card-container {
+                background: radial-gradient(ellipse at 80% 10%, rgba(148,108,215,0.35) 0%, transparent 60%), radial-gradient(ellipse at 15% 90%, rgba(82,158,192,0.28) 0%, transparent 65%), #3f2f5c !important;
+              }
+            visibility:
+              - condition: screen
+                media_query: "(min-width: 768px)"
+            grid_options: { columns: 4, rows: 4 }
+          # Bubble Weather (Square layout with hourly forecast). Hourly comes from met.no via sensor.hourly_forecast;
+          # the week is in the #weer popup. Stays Bubble because the animated card has no slot for the rain chip.
+          # Responsive pair, same approach as the agenda below: 8 hours on tablet/desktop, 5 on phones.
           - type: custom:bubble-card
             card_type: button
             card_layout: large            # enables the module's square forecast-grid layout
@@ -52,8 +75,8 @@ views:
             button_action:
               tap_action: *weer_tap
             weather_forecast:
-              type: daily
-              max_days: 5
+              type: hourly
+              max_days: 8                 # counts items, so hours here
               min_day_width: 60
               disable_dynamic_background: false
               disable_animations: false
@@ -61,23 +84,45 @@ views:
               # so the module's own animated sky is uninterrupted. The icon itself
               # stays - only its background plate goes.
               hide_icon_background: true
+              # The card is 4 rows tall to line up with Agenda and the right column; the forecast fills that height.
+              scale: 1.25
             modules: &weer_modules
               - weather_forecast          # own animated background + weather icon; no neon override
-            # Native sub-button for current temp (top-right on large layout), replacing a CSS
-            # ".bubble-state::after" hack. Native keeps the localised condition text and needs
-            # no comma-escaping, since show_attribute handles formatting and units itself.
-            sub_button: &weer_sub
-              - entity: *weer_entity
+            # Dutch condition, today's low and high, and when the rain turns; built by sensor.weer_samenvatting.
+            state_content: &weer_state >-
+              {{ states('sensor.weer_samenvatting') }}
+            # Native sub-buttons, top-right on the large layout. show_attribute and show_state handle formatting
+            # and units themselves. Feels-like, wind (Beaufort, from the GW2000A) and humidity are desktop-only: a
+            # phone has no room for them.
+            sub_button:
+              - &weer_temp_sub
+                entity: *weer_entity
                 icon: mdi:thermometer
                 show_attribute: true
                 attribute: temperature
                 show_state: false
                 show_name: false
                 show_background: false
+              - entity: sensor.feelslike
+                icon: mdi:thermometer-lines
+                show_state: true
+                show_name: false
+                show_background: false
+              - entity: sensor.beaufortscale
+                icon: mdi:weather-windy
+                show_state: true
+                show_name: false
+                show_background: false
+              - entity: sensor.humidity
+                icon: mdi:water-percent
+                show_state: true
+                show_name: false
+                show_background: false
               # Live rain intensity, shown only while binary_sensor.rain_detected is on — that
               # entity is the single source of truth for "raining" (pkg_weather.yaml) and its
               # 2-minute delay_off stops the chip flickering between shower bursts.
-              - entity: sensor.rate_rain_piezo
+              - &weer_rain_sub
+                entity: sensor.rate_rain_piezo
                 icon: mdi:weather-pouring
                 show_state: true
                 show_name: false
@@ -90,9 +135,8 @@ views:
               - condition: screen
                 media_query: "(min-width: 768px)"
             grid_options: { columns: 12, rows: 4 }
-          # MOBILE ONLY — shorter weather card: 3 forecast days instead of 5 and
-          # one grid row less. Narrower min_day_width so 3 days still fill the
-          # width on a phone rather than leaving a gap.
+          # MOBILE ONLY — shorter weather card: 5 hours instead of 8 and one grid row less. Narrower
+          # min_day_width so the hours still fill the width on a phone rather than leaving a gap.
           - type: custom:bubble-card
             card_type: button
             card_layout: large
@@ -103,32 +147,33 @@ views:
             button_action:
               tap_action: *weer_tap
             weather_forecast:
-              type: daily
-              max_days: 4
+              type: hourly
+              max_days: 5
               min_day_width: 44
               disable_dynamic_background: false
               disable_animations: false
               hide_icon_background: true
-              # `scale` shrinks the whole forecast block at once - icon size, font,
-              # row/column gaps all derive from --bc-wx-scale. That buys a 4th day
-              # back on a phone without making the card taller, which is what the
-              # earlier max_days: 3 was working around by simply showing less.
+              # `scale` shrinks the whole forecast block at once: icon size, font and gaps all derive from
+              # --bc-wx-scale. That fits more items on a phone without making the card taller.
               scale: 0.85
             modules: *weer_modules
-            sub_button: *weer_sub
+            state_content: *weer_state
+            sub_button:
+              - *weer_temp_sub
+              - *weer_rain_sub
             visibility:
               - condition: screen
                 media_query: "(max-width: 767px)"
             grid_options: { columns: 12, rows: 3 }
 
-          # Bubble Calendar Enhanced (agenda + live clock/date): full 4-row agenda on
-          # tablet/desktop, compact 2-row on phones (shared values via YAML anchors). Visibility
-          # works here via HA's card wrapper — unlike in a pop-up's child cards, where Bubble ignores it.
+          # Bubble Calendar Enhanced: agenda only on tablet/desktop (the clock tile above shows time and date),
+          # compact 2-row agenda with its own clock on phones. Visibility works here via HA's card wrapper —
+          # unlike in a pop-up's child cards, where Bubble ignores it.
           - type: custom:bubble-card
             card_type: calendar
             rows: 4
             # tap opens the full agenda popup (#agenda); tapping an event too
-            tap_action: &agenda_tap { action: navigate, navigation_path: '#agenda' }
+            tap_action: *agenda_tap
             button_action:
               tap_action: *agenda_tap
             event_action:
@@ -144,14 +189,15 @@ views:
             days: 7
             limit: 6
             modules: &agenda_modules
-              - bubble_calendar_enhanced   # layout: time+date bottom, Dusk Bokeh
+              - bubble_calendar_enhanced   # Dusk Bokeh background; phones also get time+date bottom
               - bubble_neon_icon_only
             bubble_calendar_enhanced:
+              card_layout: calendar_only
               background: &agenda_bg 'radial-gradient(ellipse at 80% 15%, rgba(148,108,215,0.28) 0%, transparent 65%), radial-gradient(ellipse at 10% 85%, rgba(82,158,192,0.22) 0%, transparent 68%), radial-gradient(ellipse at 50% 50%, rgba(170,88,158,0.15) 0%, transparent 60%), #4d3a6e'
             visibility:
               - condition: screen
                 media_query: "(min-width: 768px)"
-            grid_options: { columns: 12, rows: 4 }
+            grid_options: { columns: 8, rows: 4 }
           # MOBILE ONLY — minimal agenda: 1 event row, 2 events, 2 grid rows (was 2/3/3).
           # Height comes purely from rows/limit/grid_options.rows (compact_mode only affects
           # sub-buttons). days: 7 keeps showing the next two events, not just today's.
@@ -379,6 +425,20 @@ views:
                             - condition: state
                               entity_id: person.rob
                               state: "Maxxton"
+                        # Either AirTag away from home; unavailable counts as unknown, not as away.
+                        - name: Spullen weg
+                          target: main_icon
+                          icon: mdi:bag-personal
+                          color: orange
+                          condition:
+                            - condition: or
+                              conditions:
+                                - condition: state
+                                  entity_id: device_tracker.findmy_tas_rob
+                                  state_not: [home, unavailable, unknown]
+                                - condition: state
+                                  entity_id: device_tracker.findmy_bagage_rob
+                                  state_not: [home, unavailable, unknown]
                     modules:
                       - bubble_badges   # thuis + werk badge on the main icon
                       - bubble_neon_icon_only
@@ -453,7 +513,17 @@ views:
                     button_action:
                       tap_action: { action: navigate, navigation_path: '#person-eva' }
                     icon_tap_action: { action: navigate, navigation_path: '#person-eva' }
-                    modules: [bubble_neon_icon_only]
+                    bubble_badges:
+                      badges:
+                        - name: Tas weg
+                          target: main_icon
+                          icon: mdi:bag-personal
+                          color: orange
+                          condition:
+                            - condition: state
+                              entity_id: device_tracker.findmy_tas_eva
+                              state_not: [home, unavailable, unknown]
+                    modules: [bubble_badges, bubble_neon_icon_only]
                     state_content: >-
                       {%- set t = states('sensor.eva_slaapkamer_ikea_climate_sensor_eva_temperature') | float(-99999) -%}
                       {{ (((t | round(1)) | string | regex_replace('\.0$','')) ~ '°C') if t != -99999 else '—' }}
@@ -484,7 +554,17 @@ views:
                     button_action:
                       tap_action: { action: navigate, navigation_path: '#person-noa' }
                     icon_tap_action: { action: navigate, navigation_path: '#person-noa' }
-                    modules: [bubble_neon_icon_only]
+                    bubble_badges:
+                      badges:
+                        - name: Tas weg
+                          target: main_icon
+                          icon: mdi:bag-personal
+                          color: orange
+                          condition:
+                            - condition: state
+                              entity_id: device_tracker.findmy_tas_noa
+                              state_not: [home, unavailable, unknown]
+                    modules: [bubble_badges, bubble_neon_icon_only]
                     state_content: >-
                       {%- set t = states('sensor.climate_sensor_noa_temperature') | float(-99999) -%}
                       {{ (((t | round(1)) | string | regex_replace('\.0$','')) ~ '°C') if t != -99999 else '—' }}
@@ -506,30 +586,34 @@ views:
             grid_options: { columns: 12, rows: 4 }
 
           # ── Status chip strip: child order matters — placement below is by index (Bak,
-          # Papier | gap | Stookwijzer, Updates, Muziek, Picnic). Width comes from
-          # grid-template-columns in the uix style below, not the children's grid_options.
+          # Papier, Pakketten | gap | Stookwijzer, Updates, Muziek, Wijn, Picnic). Width comes
+          # from grid-template-columns in the uix style below, not the children's grid_options.
           - type: grid
             columns: 6
             square: false
             uix:
               style: |
-                /* mobile: row 1 = Bak | Papier (half each), row 2 = the icon chips */
+                /* mobile: row 1 = Bak | Papier | Pakketten (a third each), row 2 = the icon chips */
                 #root { grid-template-columns: repeat(6, 1fr) !important; gap: 6px !important; }
-                #root > *:nth-child(1) { grid-column: 1 / 4 !important; grid-row: 1 !important; }
-                #root > *:nth-child(2) { grid-column: 4 / 7 !important; grid-row: 1 !important; }
-                #root > *:nth-child(3) { grid-column: 1 !important; grid-row: 2 !important; }
-                #root > *:nth-child(4) { grid-column: 2 !important; grid-row: 2 !important; }
-                #root > *:nth-child(5) { grid-column: 3 !important; grid-row: 2 !important; }
-                #root > *:nth-child(6) { grid-column: 4 / 7 !important; grid-row: 2 !important; }
+                #root > *:nth-child(1) { grid-column: 1 / 3 !important; grid-row: 1 !important; }
+                #root > *:nth-child(2) { grid-column: 3 / 5 !important; grid-row: 1 !important; }
+                #root > *:nth-child(3) { grid-column: 5 / 7 !important; grid-row: 1 !important; }
+                #root > *:nth-child(4) { grid-column: 1 !important; grid-row: 2 !important; }
+                #root > *:nth-child(5) { grid-column: 2 !important; grid-row: 2 !important; }
+                #root > *:nth-child(6) { grid-column: 3 !important; grid-row: 2 !important; }
+                #root > *:nth-child(7) { grid-column: 4 !important; grid-row: 2 !important; }
+                #root > *:nth-child(8) { grid-column: 5 / 7 !important; grid-row: 2 !important; }
                 /* desktop: everything back on one row */
                 @media (min-width: 768px) {
-                  #root { grid-template-columns: 160px 160px 1fr 64px 64px 64px 160px !important; }
+                  #root { grid-template-columns: 160px 160px 160px 1fr 64px 64px 64px 64px 160px !important; }
                   #root > *:nth-child(1) { grid-column: 1 !important; grid-row: 1 !important; }
                   #root > *:nth-child(2) { grid-column: 2 !important; grid-row: 1 !important; }
-                  #root > *:nth-child(3) { grid-column: 4 !important; grid-row: 1 !important; }
+                  #root > *:nth-child(3) { grid-column: 3 !important; grid-row: 1 !important; }
                   #root > *:nth-child(4) { grid-column: 5 !important; grid-row: 1 !important; }
                   #root > *:nth-child(5) { grid-column: 6 !important; grid-row: 1 !important; }
                   #root > *:nth-child(6) { grid-column: 7 !important; grid-row: 1 !important; }
+                  #root > *:nth-child(7) { grid-column: 8 !important; grid-row: 1 !important; }
+                  #root > *:nth-child(8) { grid-column: 9 !important; grid-row: 1 !important; }
                 }
             grid_options: { columns: 36, rows: auto }
             cards:
@@ -555,15 +639,21 @@ views:
                     dot: true
                     color: orange
                     condition:
-                      - condition: template
-                        value_template: "{{ state_attr('sensor.next_bin_gft_or_rest','days') | int(999) == 1 }}"
+                      - condition: numeric_state
+                        entity_id: sensor.next_bin_gft_or_rest
+                        attribute: days
+                        above: 0.5
+                        below: 1.5
                   - name: Vandaag
                     target: main_icon
                     dot: true
                     color: green
                     condition:
-                      - condition: template
-                        value_template: "{{ state_attr('sensor.next_bin_gft_or_rest','days') | int(999) == 0 }}"
+                      - condition: numeric_state
+                        entity_id: sensor.next_bin_gft_or_rest
+                        attribute: days
+                        above: -0.5
+                        below: 0.5
               modules: [bubble_badges]
               styles: |
                 :host { --bubble-border-radius: 20px; --bubble-icon-border-radius: 30%; }
@@ -595,15 +685,21 @@ views:
                     dot: true
                     color: orange
                     condition:
-                      - condition: template
-                        value_template: "{{ state_attr('sensor.next_paper_collection','days') | int(999) == 1 }}"
+                      - condition: numeric_state
+                        entity_id: sensor.next_paper_collection
+                        attribute: days
+                        above: 0.5
+                        below: 1.5
                   - name: Vandaag
                     target: main_icon
                     dot: true
                     color: green
                     condition:
-                      - condition: template
-                        value_template: "{{ state_attr('sensor.next_paper_collection','days') | int(999) == 0 }}"
+                      - condition: numeric_state
+                        entity_id: sensor.next_paper_collection
+                        attribute: days
+                        above: -0.5
+                        below: 0.5
               modules: [bubble_badges]
               styles: |
                 :host { --bubble-border-radius: 20px; --bubble-icon-border-radius: 30%; }
@@ -612,6 +708,50 @@ views:
                   border: 1px solid color-mix(in srgb, #3182b7 55%, transparent) !important;
                 }
                 .bubble-icon-container { background: #3182b7 !important; }
+              grid_options: { columns: 6, rows: 1 }
+            # sensor.pakketten_status already holds the Dutch summary ("1 vandaag", "2 onderweg",
+            # "Geen"). Green dot = a parcel arrives today, amber = one waits at a pickup point.
+            - type: custom:bubble-card
+              card_type: button
+              button_type: state
+              entity: sensor.pakketten_status
+              name: Pakketten
+              icon: mdi:package-variant-closed
+              tap_action: { action: navigate, navigation_path: '#pakketten' }
+              button_action:
+                tap_action: { action: navigate, navigation_path: '#pakketten' }
+              bubble_badges:
+                badges:
+                  - name: Vandaag
+                    target: main_icon
+                    dot: true
+                    color: green
+                    condition:
+                      - condition: numeric_state
+                        entity_id: sensor.pakketten_status
+                        attribute: vandaag_count
+                        above: 0
+                  - name: Ophalen
+                    target: main_icon
+                    dot: true
+                    color: orange
+                    condition:
+                      - condition: numeric_state
+                        entity_id: sensor.pakketten_status
+                        attribute: ophalen_count
+                        above: 0
+                      - condition: numeric_state
+                        entity_id: sensor.pakketten_status
+                        attribute: vandaag_count
+                        below: 1
+              modules: [bubble_badges]
+              styles: |
+                :host { --bubble-border-radius: 20px; --bubble-icon-border-radius: 30%; }
+                .bubble-button-container {
+                  background-image: radial-gradient(140% 120% at 8% -10%, color-mix(in srgb, #e08a2c 26%, transparent), transparent 55%) !important;
+                  border: 1px solid color-mix(in srgb, #e08a2c 55%, transparent) !important;
+                }
+                .bubble-icon-container { background: #e08a2c !important; }
               grid_options: { columns: 6, rows: 1 }
             - type: custom:bubble-card
               card_type: button
@@ -703,9 +843,15 @@ views:
                     dot: true
                     color: green
                     condition:
-                      - condition: template
-                        value_template: >
-                          {{ ['media_player.woonkamer_ma_sonos','media_player.eetkamer_ma_sonos','media_player.overkapping_ma_sonos','media_player.office_ma_sonos','media_player.eva_ma_sonos','media_player.tv_speaker_ma_sonos','media_player.sonos_roam_2'] | select('is_state','playing') | list | count > 0 }}
+                      - condition: or
+                        conditions:
+                          - { condition: state, entity_id: media_player.woonkamer_ma_sonos, state: playing }
+                          - { condition: state, entity_id: media_player.eetkamer_ma_sonos, state: playing }
+                          - { condition: state, entity_id: media_player.overkapping_ma_sonos, state: playing }
+                          - { condition: state, entity_id: media_player.office_ma_sonos, state: playing }
+                          - { condition: state, entity_id: media_player.eva_ma_sonos, state: playing }
+                          - { condition: state, entity_id: media_player.tv_speaker_ma_sonos, state: playing }
+                          - { condition: state, entity_id: media_player.sonos_roam_2, state: playing }
               modules:
                 - bubble_badges
                 - bubble_neon_icon_only
@@ -716,6 +862,21 @@ views:
                 .bubble-button-card, .bubble-button { justify-content: center !important; }
               # NOTE: grid_options is ignored inside a `grid` card — the chip
               # width comes from the parent's uix grid-template-columns.
+              grid_options: { columns: 6, rows: 1 }
+            - type: custom:bubble-card
+              card_type: button
+              button_type: name
+              entity: sensor.gang_vivino_cellar_651553_ready_to_drink
+              name: Wijn
+              icon: mdi:glass-wine
+              tap_action: { action: navigate, navigation_path: '#wijn' }
+              button_action:
+                tap_action: { action: navigate, navigation_path: '#wijn' }
+              modules:
+                - bubble_neon_icon_only
+              styles: |
+                .bubble-name-container { display: none !important; }
+                .bubble-button-card, .bubble-button { justify-content: center !important; }
               grid_options: { columns: 6, rows: 1 }
             - type: custom:bubble-card
               card_type: button
@@ -810,7 +971,7 @@ views:
           - !include popups/bpp_music_garden.yaml  # #muziek-tuin
           - !include popups/bpp_music_hub.yaml  # #muziek ← Muziekhub (chip)
           - !include popups/bpp_cats.yaml  # #katten ← Boris&Puk
-          - !include popups/bpp_vacuum.yaml  # #sjorsje ← Sjorsje
+          - !include popups/bpp_vacuum.yaml  # #sjorsje ← Sjorsje (Roborock)
           - !include popups/bpp_light_downstairs.yaml  # #verlichting-beneden
           - !include popups/bpp_energy_heating.yaml # #klimaat-beneden
           - !include popups/bpp_light_upstairs.yaml # #verlichting-boven
@@ -829,6 +990,8 @@ views:
           - !include popups/bpp_stookalert.yaml  # #stookwijzer
           - !include popups/bpp_update.yaml  # #updates
           - !include popups/bpp_picnic.yaml         # #picnic
+          - !include popups/bpp_parcels.yaml        # #pakketten
+          - !include popups/bpp_wine.yaml           # #wijn ← Wijnkelder
           - !include popups/bpp_weather.yaml  # #weer
           - !include popups/bpp_calendar.yaml  # #agenda ← header calendar
       # ───────────────────────────── BENEDEN ─────────────────────────────────
@@ -894,21 +1057,21 @@ views:
               opacity: 0.35
               animation: fade
             # Neon's hue matcher would paint this red year-round (sees "indoor_temp" in the entity
-            # id), but the Altherma cools too — colour instead follows climate.warmtepomp's
-            # hvac_action. Icon glyph can't follow state either: icon: takes no template, JS or Jinja.
+            # id), but the Altherma cools too — colour instead follows ESPAltherma's live operation mode
+            # (Heating, Cooling, Fan Only). Icon glyph can't follow state: icon: takes no template, JS or Jinja.
             styles: |
               .bubble-main-icon-container.bubble-main-icon-container {
                 ${(() => {
-                  const a = hass.states['climate.warmtepomp']?.attributes?.hvac_action;
-                  if (a === 'cooling') return 'background: linear-gradient(135deg, hsl(205 85% 55%), hsl(190 80% 58%)) !important; box-shadow: 0 0 18px hsl(205 85% 58% / 0.45) !important;';
-                  if (a === 'heating') return 'background: linear-gradient(135deg, hsl(6 80% 55%), hsl(28 80% 58%)) !important; box-shadow: 0 0 18px hsl(12 85% 58% / 0.45) !important;';
+                  const a = hass.states['sensor.altherma_operation_mode']?.state;
+                  if (a === 'Cooling') return 'background: linear-gradient(135deg, hsl(205 85% 55%), hsl(190 80% 58%)) !important; box-shadow: 0 0 18px hsl(205 85% 58% / 0.45) !important;';
+                  if (a === 'Heating') return 'background: linear-gradient(135deg, hsl(6 80% 55%), hsl(28 80% 58%)) !important; box-shadow: 0 0 18px hsl(12 85% 58% / 0.45) !important;';
                   return 'background: rgba(255,255,255,0.14) !important; box-shadow: none !important;';
                 })()}
               }
               .bubble-button-container.bubble-button-container {
                 ${(() => {
-                  const a = hass.states['climate.warmtepomp']?.attributes?.hvac_action;
-                  const hue = a === 'cooling' ? 205 : a === 'heating' ? 12 : null;
+                  const a = hass.states['sensor.altherma_operation_mode']?.state;
+                  const hue = a === 'Cooling' ? 205 : a === 'Heating' ? 12 : null;
                   if (hue === null) return '';
                   return 'background-image: radial-gradient(140% 120% at 8% -10%, hsl(' + hue + ' 90% 60% / 0.26), transparent 55%) !important; border: 1px solid hsl(' + hue + ' 85% 62% / 0.60) !important;';
                 })()}
@@ -1347,43 +1510,6 @@ views:
             card_type: button
             card_layout: large
             button_type: state
-            entity: sensor.pool_deck_status
-            name: Zwembad
-            icon: mdi:pool
-            tap_action: { action: navigate, navigation_path: '#zwembad' }
-            button_action:
-              tap_action: { action: navigate, navigation_path: '#zwembad' }
-            modules: [bubble_neon_icon_only]
-            styles: |
-              /* winter mode = pool automations off: snowflake icon, tile dimmed and never cyan,
-                 because the deck stays open all winter against frost */
-              ${icon.setAttribute('icon', hass.states['input_boolean.enable_pool_automations']?.state === 'off' ? 'mdi:snowflake' : 'mdi:pool')}
-              .bubble-button-container {
-                opacity: ${hass.states['input_boolean.enable_pool_automations']?.state === 'off' ? '0.45' : '1'} !important;
-              }
-              /* light up (cyan) when the pool cover is open — like the main dashboard */
-              .bubble-button-background {
-                opacity: 1 !important;
-                background-color: ${(state === 'Open' && hass.states['input_boolean.enable_pool_automations']?.state !== 'off' ? 'rgba(60, 180, 210, 0.42)' : 'transparent')} !important;
-              }
-              /* show water temperature, pH and Rx (ORP) */
-              .bubble-state {
-                font-size: 12px !important;
-              }
-            state_content: >-
-              {%- if is_state('input_boolean.enable_pool_automations', 'off') -%}
-              Winterstand
-              {%- else -%}
-              {%- set t = states('sensor.fairland_zwembad_wpu_temp_inlet') | float(-99999) -%}
-              {%- set ph = states('sensor.eps_pool_ph_level') -%}
-              {%- set rx = states('sensor.eps_pool_rx_level') | float(-99999) -%}
-              {{ ((('%.1f' | format(t)) ~ '°C') if t != -99999 else '–') ~ ' · pH ' ~ (ph if ph not in ['unknown','unavailable',''] else '–') ~ ' · Rx ' ~ ((rx | round | int) if rx != -99999 else '–') }}
-              {%- endif -%}
-            grid_options: { columns: 6, rows: 2 }
-          - type: custom:bubble-card
-            card_type: button
-            card_layout: large
-            button_type: state
             entity: light.lights_garden
             name: Verlichting
             icon: mdi:outdoor-lamp
@@ -1503,7 +1629,8 @@ views:
             card_type: button
             card_layout: large
             button_type: state
-            entity: binary_sensor.motion_sensor_cats_occupancy
+            # Boris's AirTag drives the tile, not the cat-flap motion sensor; the pop-up still shows the flap.
+            entity: device_tracker.findmy_boris
             name: Boris&Puk
             icon: mdi:cat
             modules: [bubble_neon_icon_only]
@@ -1511,6 +1638,43 @@ views:
             tap_action: { action: navigate, navigation_path: '#katten' }
             button_action:
               tap_action: { action: navigate, navigation_path: '#katten' }
+          - type: custom:bubble-card
+            card_type: button
+            card_layout: large
+            button_type: state
+            entity: sensor.pool_deck_status
+            name: Zwembad
+            icon: mdi:pool
+            tap_action: { action: navigate, navigation_path: '#zwembad' }
+            button_action:
+              tap_action: { action: navigate, navigation_path: '#zwembad' }
+            modules: [bubble_neon_icon_only]
+            styles: |
+              /* winter mode: snowflake icon, tile dimmed and never cyan,
+                 because the deck stays open all winter against frost */
+              ${icon.setAttribute('icon', hass.states['input_boolean.pool_winter_mode']?.state === 'on' ? 'mdi:snowflake' : 'mdi:pool')}
+              .bubble-button-container {
+                opacity: ${hass.states['input_boolean.pool_winter_mode']?.state === 'on' ? '0.45' : '1'} !important;
+              }
+              /* light up (cyan) when the pool cover is open — like the main dashboard */
+              .bubble-button-background {
+                opacity: 1 !important;
+                background-color: ${(state === 'Open' && hass.states['input_boolean.pool_winter_mode']?.state !== 'on' ? 'rgba(60, 180, 210, 0.42)' : 'transparent')} !important;
+              }
+              /* show water temperature, pH and Rx (ORP) */
+              .bubble-state {
+                font-size: 12px !important;
+              }
+            state_content: >-
+              {%- if is_state('input_boolean.pool_winter_mode', 'on') -%}
+              Winterstand
+              {%- else -%}
+              {%- set t = states('sensor.fairland_zwembad_wpu_temp_inlet') | float(-99999) -%}
+              {%- set ph = states('sensor.eps_pool_ph_level') -%}
+              {%- set rx = states('sensor.eps_pool_rx_level') | float(-99999) -%}
+              {{ ((('%.1f' | format(t)) ~ '°C') if t != -99999 else '–') ~ ' · pH ' ~ (ph if ph not in ['unknown','unavailable',''] else '–') ~ ' · Rx ' ~ ((rx | round | int) if rx != -99999 else '–') }}
+              {%- endif -%}
+            grid_options: { columns: 6, rows: 2 }
           - type: custom:bubble-card
             card_type: button
             card_layout: large
@@ -1535,6 +1699,11 @@ views:
             entity: lawn_mower.navimow_i108
             name: Grasmaaier
             icon: mdi:robot-mower
+            state_content: >-
+              {%- set m = {'mowing':'Maait','docked':'Gedockt','returning':'Naar dock','paused':'Gepauzeerd',
+                           'error':'Fout','idle':'Idle','unavailable':'Offline'} -%}
+              {%- set st = states('lawn_mower.navimow_i108') -%}
+              {{ 'Winterstalling' if is_state('input_boolean.mower_winter_mode', 'on') else m.get(st, st) }}
             sub_button:
               - entity: sensor.navimow_i108_battery
                 show_state: true
@@ -1556,10 +1725,15 @@ views:
               - bubble_badges   # problem dot
               - bubble_neon_icon_only
             styles: |
+              /* winter mode: snowflake icon and dimmed tile, like Zwembad; the cloud state it reports then is stale */
+              ${icon.setAttribute('icon', hass.states['input_boolean.mower_winter_mode']?.state === 'on' ? 'mdi:snowflake' : 'mdi:robot-mower')}
+              .bubble-button-container {
+                opacity: ${hass.states['input_boolean.mower_winter_mode']?.state === 'on' ? '0.45' : '1'} !important;
+              }
               /* light up green while actively mowing */
               .bubble-button-background {
                 opacity: 1 !important;
-                background-color: ${(state === 'mowing' ? 'rgba(70, 200, 120, 0.42)' : 'transparent')} !important;
+                background-color: ${(state === 'mowing' && hass.states['input_boolean.mower_winter_mode']?.state !== 'on' ? 'rgba(70, 200, 120, 0.42)' : 'transparent')} !important;
               }
             grid_options: { columns: 6, rows: 2 }
             tap_action: { action: navigate, navigation_path: '#grasmaaier' }
@@ -1577,10 +1751,15 @@ views:
               tap_action: { action: navigate, navigation_path: '#beregening' }
             modules: [bubble_neon_icon_only]
             styles: |
+              /* winter mode: snowflake icon and dimmed tile, like Zwembad and Grasmaaier */
+              ${icon.setAttribute('icon', hass.states['input_boolean.irrigation_winter_mode']?.state === 'on' ? 'mdi:snowflake' : 'mdi:sprinkler-variant')}
+              .bubble-button-container {
+                opacity: ${hass.states['input_boolean.irrigation_winter_mode']?.state === 'on' ? '0.45' : '1'} !important;
+              }
               /* blue when watering is active or a plan is enabled */
               .bubble-button-background {
                 opacity: 1 !important;
-                background-color: ${((hass.states['switch.irrigatie_zones']?.state === 'on' || hass.states['input_boolean.irrigation_plan_enable']?.state === 'on') ? 'rgba(60, 140, 245, 0.45)' : 'transparent')} !important;
+                background-color: ${((hass.states['switch.irrigatie_zones']?.state === 'on' || hass.states['input_boolean.irrigation_plan_enable']?.state === 'on') && hass.states['input_boolean.irrigation_winter_mode']?.state !== 'on' ? 'rgba(60, 140, 245, 0.45)' : 'transparent')} !important;
               }
               /* subtitle: active/planned + pending time */
               .bubble-state {
@@ -1596,6 +1775,7 @@ views:
               {%- set h = (rem // 60) | int -%}
               {%- set mm = (rem % 60) | int -%}
               Nog {{ (h ~ 'u ' ~ ('%02d' | format(mm)) ~ 'm') if h > 0 else (rem ~ ' min') }}
+              {%- elif is_state('input_boolean.irrigation_winter_mode', 'on') -%}Winterstand
               {%- elif planned -%}Gepland {{ states('input_datetime.irrigation_start_time')[:5] }}
               {%- else -%}Uit
               {%- endif -%}
@@ -1641,10 +1821,12 @@ views:
                   icon: mdi:ev-plug-type2
                   color: orange
                   condition:
-                    - condition: template
-                      value_template: >
-                        {{ is_state('binary_sensor.easee_sonke_plug', 'on')
-                           and not is_state('sensor.easee_sonke_status', 'charging') }}
+                    - condition: state
+                      entity_id: binary_sensor.easee_sonke_plug
+                      state: 'on'
+                    - condition: state
+                      entity_id: sensor.easee_sonke_status
+                      state_not: charging
                 - name: Charging
                   target: main_icon
                   icon: mdi:flash
@@ -1710,21 +1892,33 @@ views:
             card_type: button
             card_layout: large
             button_type: state
-            entity: vacuum.sjorsje
+            entity: vacuum.robot_vacuum
             name: Sjorsje
             icon: mdi:robot-vacuum
             tap_action: { action: navigate, navigation_path: '#sjorsje' }
             button_action:
               tap_action: { action: navigate, navigation_path: '#sjorsje' }
             sub_button:
-              - entity: sensor.sjorsje_battery_level
+              - entity: sensor.robot_vacuum_battery
                 show_state: true
                 show_icon: false
                 show_name: false
                 show_background: true
+            styles: |
+              .bubble-state {
+                font-size: 14px !important;
+              }
+            # subtitle = Dutch status, plus the current room while cleaning
+            state_content: >-
+              {%- set st = states('vacuum.robot_vacuum') -%}
+              {%- set m = {'docked': ('Opladen' if is_state('binary_sensor.robot_vacuum_charging','on') else 'Gedockt'),
+                'cleaning':'Bezig','returning':'Naar dock','paused':'Gepauzeerd','idle':'Idle','error':'Fout',
+                'unavailable':'Offline'} -%}
+              {%- set room = states('sensor.robot_vacuum_current_room') -%}
+              {{ m.get(st, st) ~ ((' · ' ~ room) if st == 'cleaning' and room not in ['unknown','unavailable',''] else '') }}
             bubble_badges:
               badges:
-                # red dot on the icon when there's a problem (full bin or error)
+                # red dot on the icon when the robot or dock needs attention (error, water tank)
                 - name: Probleem
                   target: main_icon
                   dot: true
@@ -1733,11 +1927,17 @@ views:
                     - condition: or
                       conditions:
                         - condition: state
-                          entity_id: binary_sensor.sjorsje_bin_full
+                          entity_id: vacuum.robot_vacuum
+                          state: error
+                        - condition: state
+                          entity_id: binary_sensor.robot_vacuum_dock_dirty_water_box
                           state: "on"
                         - condition: state
-                          entity_id: vacuum.sjorsje
-                          state: error
+                          entity_id: binary_sensor.robot_vacuum_dock_clean_water_box
+                          state: "on"
+                        - condition: state
+                          entity_id: binary_sensor.robot_vacuum_water_shortage
+                          state: "on"
             modules:
               - bubble_badges   # problem dot
               - bubble_neon_icon_only

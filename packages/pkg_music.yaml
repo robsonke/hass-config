@@ -14,7 +14,6 @@ input_select:
       - Eva
       - TV Speaker
       - Sonos Roam
-    initial: Woonkamer
 
   # Which speaker #muziek-beneden shows; 3 conditional sonos-cards in bpp_music_downstairs.yaml key off this since the
   # card can't switch its own player. Eetkamer is also the fallback there (state_not on the other two) — any new option
@@ -26,7 +25,6 @@ input_select:
       - Eetkamer
       - Office
       - Woonkamer
-    initial: Eetkamer
 
 input_text:
   music_hub_search:

@@ -25,6 +25,8 @@ recorder:
       - sensor.icloud3_event_log
       - sensor.unifi_langeweide_memory_utilization
       - sensor.unifi_langeweide_cpu_utilization
+      # A 10 KB forecast attribute every 30 minutes, with no history worth keeping.
+      - sensor.hourly_forecast
 
 # See the automation to cleanup sensors too
 

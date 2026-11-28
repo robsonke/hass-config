@@ -20,6 +20,15 @@ person:
       - device_tracker.iphone_steffi
       - device_tracker.iphonedetect_steffi
 
+homeassistant:
+  customize:
+    device_tracker.findmy_boris:
+      entity_picture: /local/images/boris_icon.jpg
+    device_tracker.findmy_tas_noa:
+      entity_picture: /local/images/noa_icon.jpg
+    device_tracker.findmy_tas_eva:
+      entity_picture: /local/images/eva_icon.jpg
+
 notify:
   - platform: group
     name: all_phones
@@ -27,16 +36,11 @@ notify:
       - service: mobile_app_iphone_rob
       # wrong name, but oke
       - service: mobile_app_iphone
-      #- service: mobile_app_iphone_steffi
-
-# No `homeassistant:` block here any more — it held a blanket `customize_domain: light: assumed_state: false`, removed
-# 2026-08-23. If a light ever shows separate on/off buttons instead of one toggle, that light reports assumed_state and
-# this override used to hide it.
 
 sensor:
   - platform: history_stats
     name: Cat door today
-    entity_id: binary_sensor.motion_sensor_cats_occupancy
+    entity_id: binary_sensor.bijkeuken_ikea_motion_sensor_cats_occupancy
     state: "on"
     type: count
     start: "{{ now().replace(hour=0, minute=0, second=0) }}"

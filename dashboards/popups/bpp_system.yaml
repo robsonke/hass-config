@@ -234,6 +234,36 @@ cards:
         name: Kerstverlichting
         icon: mdi:pine-tree
         card_layout: large
+  # ── winterstand: dashboard-only, dims the garden tiles ────────────
+  - type: custom:bubble-card
+    card_type: separator
+    name: Winterstand
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:bubble-card
+        card_type: button
+        button_type: switch
+        entity: input_boolean.mower_winter_mode
+        name: Grasmaaier
+        icon: mdi:robot-mower
+        card_layout: large
+      - type: custom:bubble-card
+        card_type: button
+        button_type: switch
+        entity: input_boolean.irrigation_winter_mode
+        name: Beregening
+        icon: mdi:sprinkler-variant
+        card_layout: large
+      # Unlike the two above, this one is not dashboard-only: it stops every pool automation.
+      - type: custom:bubble-card
+        card_type: button
+        button_type: switch
+        entity: input_boolean.pool_winter_mode
+        name: Zwembad
+        icon: mdi:pool
+        card_layout: large
   # ── camera detectie ───────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator

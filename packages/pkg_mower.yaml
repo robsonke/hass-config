@@ -1,0 +1,6 @@
+input_boolean:
+  # Dashboard-only: the Navimow cloud keeps reporting its last state while the mower is stored for the winter.
+  # Nothing gates on this; the tile and popup just show "Winterstalling" instead of that stale status.
+  mower_winter_mode:
+    name: Grasmaaier winterstalling
+    icon: mdi:snowflake

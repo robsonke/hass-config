@@ -28,51 +28,68 @@ cards:
   # ── nu & verwachting ──────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator
-    name: Nu & verwachting
-  # The weather entity only sets the sky; the GW2000A sensors feed the numbers directly, so
-  # they stay live between the entity's own updates. tap_action none: the popup is the detail view.
+    name: Nu, verwachting & buienradar
+  # The weather entity sets the sky and the forecast; the GW2000A sensors feed the readings directly, so they
+  # stay live between the entity's own updates. The rain rate also sets how hard the animated rain falls.
+  # Rows marked view: true, and the rain totals, show only in the view a tap opens.
   - type: custom:animated-weather-card
     entity: weather.weather_langeweide_ecowitt
     sun_entity: sun.sun
+    moon_entity: sensor.moon
     show_location: false
     temperature_decimals: 1
     outdoor_sensor_entity: sensor.temp
     feels_like_entity: sensor.feelslike
-    humidity_sensor_entity: sensor.humidity
-    wind_speed_sensor_entity: sensor.windspeed
-    wind_direction_sensor_entity: sensor.winddir
-    pressure_sensor_entity: sensor.baromrel
     indoor_temperature_entity: sensor.tempin
     indoor_humidity_entity: sensor.humidityin
-    tap_action: { action: none }
-  # Stopgap until the animated card ships its own forecast (announced for an upcoming release).
-  - type: weather-forecast
-    entity: weather.weather_langeweide_ecowitt
-    forecast_type: daily
-    show_current: false
     show_forecast: true
+    forecast_graph: area
+    readings:
+      - type: wind
+        entity: sensor.windspeed
+        direction_entity: sensor.winddir
+      - type: gust
+        entity: sensor.windgust
+      - type: rain
+        entity: sensor.daily_rain_piezo
+        rate_entity: sensor.rate_rain_piezo
+      - type: uv
+        entity: sensor.uv
+      - type: humidity
+        entity: sensor.humidity
+        view: true
+      - type: pressure
+        entity: sensor.baromrel
+        view: true
+      - type: dew_point
+        entity: sensor.dewpoint
+        view: true
+      - type: rain_week
+        entity: sensor.weekly_rain_piezo
+      - type: rain_month
+        entity: sensor.monthly_rain_piezo
+  # The week sits on its own card: with show_days the card above grows past 540 px and switches to its wall
+  # layout, which drops the readings row. Paired with the radar, each half stays under the forecast card's
+  # 640 px wide layout, which would otherwise leave its left half empty for hours it doesn't show.
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:animated-forecast-card
+        entity: weather.weather_langeweide_ecowitt
+        outdoor_sensor_entity: sensor.temp
+        show_hours: false
+        show_summary: false
+        forecast_days: 7
+      - type: picture-glance
+        entities: []
+        camera_image: camera.buienradar
   # ── regen ─────────────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator
     name: Regen
-  - type: entities
-    show_header_toggle: false
-    entities:
-      - entity: sensor.rate_rain_piezo
-        name: Nu
-        icon: mdi:weather-pouring
-      - entity: sensor.daily_rain_piezo
-        name: Vandaag
-        icon: mdi:calendar-today
-      - entity: sensor.weekly_rain_piezo
-        name: Deze week
-        icon: mdi:calendar-week
-      - entity: sensor.monthly_rain_piezo
-        name: Deze maand
-        icon: mdi:calendar-month
-  # Was custom:buien-rain-forecast (gone from HACS); replaced with data already available:
-  # Buienradar's next-hour sensors + the built-in hourly forecast card. weather.home (met.no)
-  # supports hourly (features 3); weather.kloetinge is daily-only and would render empty.
+  # Buienradar's next-hour sensors, then the hours as rain bars. The strip shares the needle with the card at
+  # the top, so dragging either moves both.
   - type: grid
     columns: 2
     square: false
@@ -98,19 +115,14 @@ cards:
         tap_action: { action: more-info }
         styles: |
           .bubble-button-background { opacity: 1 !important; background-color: rgba(255,255,255,0.05) !important; }
-  - type: weather-forecast
-    entity: weather.home
-    forecast_type: hourly
-    show_current: false
-    show_forecast: true
-
-  # ── buienradar ────────────────────────────────────────────────────
-  - type: custom:bubble-card
-    card_type: separator
-    name: Buienradar
-  - type: picture-glance
-    entities: []
-    camera_image: camera.buienradar
+  - type: custom:animated-forecast-card
+    entity: weather.weather_langeweide_ecowitt
+    compact: true
+    forecast_days: 0
+    forecast_metric: amount
+    forecast_graph: bars
+    show_chips: false
+    show_summary: false
   # ── verloop ───────────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator

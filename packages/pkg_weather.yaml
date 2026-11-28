@@ -1,6 +1,13 @@
 # Author: Rob Sonke
 # https://github.com/robsonke/hass-config
 
+# The Ecowitt integration reports Beaufort as a bare number; the registry has no field for a unit, so it is set
+# here. Safe because the sensor has no state_class, so there are no statistics to clash with.
+homeassistant:
+  customize:
+    sensor.beaufortscale:
+      unit_of_measurement: Bft
+
 template:
   - weather:
     - name: Weather Langeweide Ecowitt
@@ -31,6 +38,8 @@ template:
       humidity_template: >-
         {{ states('sensor.humidity') | float(states('sensor.kloetinge_humidity') | float(none)) }}
       forecast_daily_template: "{{ state_attr('sensor.today_maximum_temperature', 'forecast') }}"
+      # The animated weather card's hour row and slide through the hours need this; it takes no separate forecast entity.
+      forecast_hourly_template: "{{ state_attr('sensor.hourly_forecast', 'forecast') }}"
       pressure_template: >-
         {{ states('sensor.baromrel') | float(state_attr('weather.home', 'pressure')) }}
       temperature_unit: °C
@@ -38,6 +47,37 @@ template:
       wind_speed_unit: km/h
       pressure_unit: hPa
       precipitation_unit: mm
+
+  # Met.no's hourly forecast for the template weather above. Capped at 48 hours (about 10 KB) to stay under the
+  # recorder's 16 KB attribute limit. Skipped while weather.home is down, so the last forecast stays up.
+  - trigger:
+    - trigger: time_pattern
+      minutes: "/30"
+    - trigger: homeassistant
+      event: start
+    - trigger: event
+      event_type: event_template_reloaded
+    condition:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: weather.home
+            state: [unavailable, unknown]
+    action:
+      - action: weather.get_forecasts
+        data:
+          type: hourly
+        target:
+          entity_id: weather.home
+        response_variable: forecast_hourly
+    sensor:
+      - name: "Hourly Forecast"
+        unique_id: hourly_forecast
+        icon: mdi:weather-cloudy-clock
+        device_class: timestamp
+        state: "{{ now().isoformat() }}"
+        attributes:
+          forecast: "{{ forecast_hourly['weather.home'].forecast[:48] }}"
 
   - trigger:
     - trigger: state
@@ -94,3 +134,36 @@ template:
       delay_off: "00:02:00"
       attributes:
         rate: "{{ states('sensor.rate_rain_piezo') }}"
+
+  - sensor:
+    # The dashboard's weather line: "Half bewolkt · 3° / 9° · droog tot 06:00". Dutch words here because the
+    # frontend runs in English. Rain now comes from the piezo gauge, the hours from met.no; 0.1 mm is its smallest step.
+    - name: Weer samenvatting
+      unique_id: weer_samenvatting
+      icon: mdi:weather-partly-cloudy
+      state: >-
+        {%- set w = {'sunny': 'zonnig', 'clear-night': 'heldere nacht', 'partlycloudy': 'half bewolkt',
+              'cloudy': 'bewolkt', 'rainy': 'regen', 'pouring': 'stortregen', 'lightning': 'onweer',
+              'lightning-rainy': 'onweer en regen', 'snowy': 'sneeuw', 'snowy-rainy': 'natte sneeuw', 'fog': 'nevel',
+              'windy': 'wind', 'windy-variant': 'wind', 'hail': 'hagel', 'exceptional': 'bijzonder'} -%}
+        {%- set c = states('weather.weather_langeweide_ecowitt') -%}
+        {%- set lo = ((state_attr('sensor.today_maximum_temperature', 'forecast') or [{}])[0] or {}).get('templow') | float(none) -%}
+        {%- set hi = states('sensor.today_maximum_temperature') | float(none) -%}
+        {%- set fc = state_attr('sensor.hourly_forecast', 'forecast') or [] -%}
+        {%- set raining = is_state('binary_sensor.rain_detected', 'on') -%}
+        {%- set ns = namespace(turn=none) -%}
+        {%- for h in fc[:25] if ns.turn is none and h.datetime is defined -%}
+          {%- set t = h.datetime | as_datetime | as_local -%}
+          {%- if t + timedelta(hours=1) > now() and ((h.precipitation | float(0)) >= 0.1) != raining -%}
+            {%- set ns.turn = t -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- if ns.turn is none -%}
+          {%- set rain = 'regen houdt aan' if raining else 'droog' -%}
+        {%- else -%}
+          {%- set rain = ('regen tot ' if raining else 'droog tot ')
+                ~ ('morgen ' if ns.turn.date() != now().date() else '') ~ ns.turn.strftime('%H:%M') -%}
+        {%- endif -%}
+        {{ w.get(c, c) | capitalize -}}
+        {{ (' · ' ~ (lo | round | int) ~ '° / ' ~ (hi | round | int) ~ '°') if lo is not none and hi is not none else '' -}}
+        {{ ' · ' ~ rain }}

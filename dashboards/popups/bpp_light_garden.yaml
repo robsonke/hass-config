@@ -21,9 +21,16 @@ state_content: >-
   {%- set o = m | selectattr('state','eq','on') | list | count -%}
   {{ 'Alles uit' if o == 0 else o ~ ' aan · ' ~ (m | count - o) ~ ' uit' }}
 styles: |
+  /* Bubble Card fills a light without colour (dimmers, plugs) or a near-white one with this variable.
+     Set to the 2202 K Hue colour so every warm-white light reads the same; real colours are untouched. */
+  :host, .bubble-pop-up, .bubble-pop-up-container { --bubble-light-white-color: rgb(255, 146, 39); }
   .bubble-button-background { opacity: 1 !important; background-color: ${(hass.states['light.lights_garden']?.attributes?.entity_id || []).some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.13)' : 'rgba(255,255,255,0.04)'} !important; }
   .bubble-icon-container { background-color: ${(hass.states['light.lights_garden']?.attributes?.entity_id || []).some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
   .bubble-state { font-size: 14px !important; font-weight: 500; color: ${(hass.states['light.lights_garden']?.attributes?.entity_id || []).some(e => hass.states[e]?.state === 'on') ? '#f0cf8f' : '#9b9aac'} !important; }
+# Bubble Card resolves the slider fill to a fixed RGB against the page root, so the pop-up variable above
+# cannot reach it. Lights without a real colour get the darkened 2202 K Hue fill, like the Hue tiles.
+x-warm-fill: &warm_fill |
+    .bubble-range-fill.slider-use-light-color { ${['hs','xy','rgb','rgbw','rgbww'].includes(hass.states[entity]?.attributes?.color_mode) ? '' : 'background-color: rgb(214, 123, 33) !important;'} }
 cards:
   - type: custom:bubble-card
     card_type: separator
@@ -37,6 +44,8 @@ cards:
         button_type: slider
         entity: light.roofceiling_garden_light
         name: Spots
+        icon: mdi:home-roof
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -47,6 +56,8 @@ cards:
         button_type: slider
         entity: light.roofceiling_table_light
         name: Tafel
+        icon: mdi:table-furniture
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -57,6 +68,8 @@ cards:
         button_type: slider
         entity: light.lights_wall_shed
         name: Wand
+        icon: mdi:wall
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -67,6 +80,8 @@ cards:
         button_type: slider
         entity: light.veranda_light
         name: Blokhut Spots
+        icon: mdi:cabin-a-frame
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -76,7 +91,8 @@ cards:
         card_type: button
         button_type: state
         entity: light.shed_light_back
-        name: Schuur Achter
+        name: Schuur
+        icon: mdi:barn
         card_layout: large
         tap_action: { action: toggle }
         hold_action: { action: more-info }
@@ -97,6 +113,8 @@ cards:
         button_type: slider
         entity: light.garden_light
         name: Wandlampen
+        icon: mdi:wall-sconce
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -107,6 +125,8 @@ cards:
         button_type: slider
         entity: light.woodshed_light
         name: Houthok
+        icon: mdi:axe
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -117,6 +137,8 @@ cards:
         button_type: slider
         entity: light.pool_terrace_light1
         name: Zwembad hoek 1
+        icon: mdi:pool
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -127,6 +149,8 @@ cards:
         button_type: slider
         entity: light.pool_terrace_light2
         name: Zwembad hoek 2
+        icon: mdi:pool
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -137,6 +161,8 @@ cards:
         button_type: slider
         entity: light.palm1_light
         name: Palm 1
+        icon: mdi:palm-tree
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -151,6 +177,8 @@ cards:
         button_type: slider
         entity: light.palm2_light
         name: Palm 2
+        icon: mdi:palm-tree
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -172,6 +200,8 @@ cards:
         button_type: slider
         entity: light.garden_lantern_light1
         name: Lantaarn 1
+        icon: mdi:outdoor-lamp
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -182,6 +212,8 @@ cards:
         button_type: slider
         entity: light.garden_lantern_light2
         name: Lantaarn 2
+        icon: mdi:outdoor-lamp
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -192,6 +224,8 @@ cards:
         button_type: slider
         entity: light.garden_lantern_light3
         name: Lantaarn 3
+        icon: mdi:outdoor-lamp
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -202,6 +236,8 @@ cards:
         button_type: slider
         entity: light.hue_lily_light_fence_1
         name: Hek 1
+        icon: mdi:fence
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -216,6 +252,8 @@ cards:
         button_type: slider
         entity: light.hue_lily_light_fence_2
         name: Hek 2
+        icon: mdi:fence
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -230,6 +268,8 @@ cards:
         button_type: slider
         entity: light.hue_lily_light_fence_3
         name: Hek 3
+        icon: mdi:fence
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -244,6 +284,8 @@ cards:
         button_type: slider
         entity: light.hue_lily_light_tree_1
         name: Boom Eva
+        icon: mdi:tree
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -258,6 +300,8 @@ cards:
         button_type: slider
         entity: light.hue_lily_light_tree_2
         name: Boom Noa
+        icon: mdi:tree
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -267,6 +311,32 @@ cards:
           - icon: mdi:palette
             tap_action: { action: more-info }
             show_background: true
+  # Only in season: the Christmas sockets are unplugged the rest of the year (input_boolean.kerstverlichting).
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: input_boolean.kerstverlichting
+        state: 'on'
+    card:
+      type: vertical-stack
+      cards:
+        - type: custom:bubble-card
+          card_type: separator
+          name: Kerst
+        - type: custom:bubble-card
+          card_type: button
+          button_type: state
+          entity: light.kerst_buiten
+          name: Kerstverlichting
+          icon: mdi:pine-tree
+          card_layout: large
+          tap_action: { action: toggle }
+          hold_action: { action: more-info }
+          state_content: "{{ 'aan' if is_state('light.kerst_buiten','on') else 'uit' }}"
+          styles: |
+            .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(240,195,95,0.14)' : 'rgba(255,255,255,0.04)'} !important; }
+            .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(240,195,95,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
+            .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#f0cf8f' : '#8f8e9e'} !important; }
   # ── tijdlijn: "Automatisch aan" is set by the garden darkness automation, cleared by the
   # morning-off one — it deliberately stays on all night (evening automation only dims
   # lanterns to 30%). Lux line is the trigger sensor (< 12); history capped by purge_keep_days (10).

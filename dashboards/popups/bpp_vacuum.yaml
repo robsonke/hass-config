@@ -1,32 +1,54 @@
-# Bubble Card native pop-up (hash #sjorsje) — Sjorsje (stofzuigrobot) tile.
-# Status/battery header, Bediening actions, Status cards, Statistieken expander.
+# Bubble Card native pop-up (hash #sjorsje) — Sjorsje (Roborock Qrevo 2 Pro) tile.
+# Status header, live map, Bediening + Kamers actions, mode selects, status cards, Onderhoud and Statistieken.
 type: custom:bubble-card
 card_type: pop-up
 buttons_position: left
 popup_mode: centered
 full_width_on_mobile: true
-width_desktop: 720px
+width_desktop: 900px
 hash: '#sjorsje'
 # sluit automatisch na 1 min zonder interactie; elke tap/klik reset de timer
 auto_close: 60000
 name: Sjorsje
 icon: mdi:robot-vacuum
-# header = Dutch status + battery%, blue when active, red on error
-entity: vacuum.sjorsje
+# header = Dutch status + room + progress while cleaning + battery; blue when active, red on any robot error
+entity: vacuum.robot_vacuum
 styles: |
-  .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const s = hass.states['vacuum.sjorsje']?.state; return s === 'error' ? 'rgba(226,75,74,0.16)' : (s === 'cleaning' || s === 'returning') ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'; })()} !important; }
-  .bubble-icon-container { background-color: ${(() => { const s = hass.states['vacuum.sjorsje']?.state; return s === 'error' ? 'rgba(226,75,74,0.22)' : (s === 'cleaning' || s === 'returning') ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'; })()} !important; }
+  .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const s = hass.states['vacuum.robot_vacuum']?.state; const e = hass.states['sensor.robot_vacuum_error']?.state; return (s === 'error' || (e && e !== 'none' && e !== 'unavailable')) ? 'rgba(226,75,74,0.16)' : (s === 'cleaning' || s === 'returning') ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'; })()} !important; }
+  .bubble-icon-container { background-color: ${(() => { const s = hass.states['vacuum.robot_vacuum']?.state; const e = hass.states['sensor.robot_vacuum_error']?.state; return (s === 'error' || (e && e !== 'none' && e !== 'unavailable')) ? 'rgba(226,75,74,0.22)' : (s === 'cleaning' || s === 'returning') ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'; })()} !important; }
   .bubble-state {
     font-size: 14px !important; font-weight: 500;
-    color: ${(() => { const s = hass.states['vacuum.sjorsje']?.state; return s === 'error' ? '#ec8a89' : (s === 'cleaning' || s === 'returning') ? '#82bbf0' : '#9ed9bd'; })()} !important;
+    color: ${(() => { const s = hass.states['vacuum.robot_vacuum']?.state; const e = hass.states['sensor.robot_vacuum_error']?.state; return (s === 'error' || (e && e !== 'none' && e !== 'unavailable')) ? '#ec8a89' : (s === 'cleaning' || s === 'returning') ? '#82bbf0' : '#9ed9bd'; })()} !important;
   }
 state_content: >-
-  {%- set st = states('vacuum.sjorsje') -%}
-  {%- set charging = is_state('binary_sensor.woonkamer_sjorsje_charging','on') -%}
-  {%- set m = {'docked': ('Opladen' if charging else 'Gedockt'),'cleaning':'Stofzuigen','returning':'Naar dock','paused':'Gepauzeerd','idle':'Idle','error':'Fout','unavailable':'Offline'} -%}
-  {%- set b = states('sensor.sjorsje_battery_level') | float(-99999) -%}
-  {{ m.get(st, st) ~ ((' · ' ~ (b | round | int) ~ '%') if b != -99999 else '') }}
+  {%- set st = states('sensor.robot_vacuum_status') -%}
+  {%- set m = {'cleaning':'Stofzuigen','segment_cleaning':'Kamer','zoned_cleaning':'Zone','spot_cleaning':'Spot',
+    'returning_home':'Naar dock','docking':'Docken','charging':'Opladen','charging_complete':'Opgeladen',
+    'idle':'Idle','paused':'Gepauzeerd','error':'Fout','emptying_the_bin':'Stofbak legen',
+    'washing_the_mop':'Mop wassen','going_to_wash_the_mop':'Naar mopwasser','back_to_dock_washing_duster':'Mop wassen',
+    'mapping':'Kaart maken','robot_status_mopping':'Dweilen','segment_mopping':'Dweilen','zoned_mopping':'Dweilen',
+    'clean_mop_cleaning':'Zuigen en dweilen','clean_mop_mopping':'Zuigen en dweilen',
+    'segment_clean_mop_cleaning':'Zuigen en dweilen','segment_clean_mop_mopping':'Zuigen en dweilen',
+    'zoned_clean_mop_cleaning':'Zuigen en dweilen','zoned_clean_mop_mopping':'Zuigen en dweilen',
+    'updating':'Updaten','device_offline':'Offline','unavailable':'Offline','unknown':'Onbekend'} -%}
+  {%- set active = is_state('binary_sensor.robot_vacuum_cleaning','on') -%}
+  {%- set room = states('sensor.robot_vacuum_current_room') -%}
+  {%- set p = states('sensor.robot_vacuum_cleaning_progress') | int(-1) -%}
+  {%- set b = states('sensor.robot_vacuum_battery') | int(-1) -%}
+  {{ m.get(st, st | replace('_',' ') | capitalize)
+     ~ ((' · ' ~ room) if active and room not in ['unknown','unavailable',''] else '')
+     ~ ((' · ' ~ p ~ '% klaar') if active and p >= 0 else '')
+     ~ ((' · ' ~ b ~ '%') if b >= 0 else '') }}
 cards:
+  # ── kaart (hero) ──────────────────────────────────────────────────
+  - type: picture-entity
+    entity: image.kantoor_sjorsje_benedenverdieping
+    show_name: false
+    show_state: false
+    tap_action: { action: more-info }
+    uix:
+      style: |
+        ha-card { border: none; max-width: 560px !important; margin-left: auto !important; margin-right: auto !important; }
   # ── bediening ─────────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator
@@ -38,11 +60,11 @@ cards:
       - type: custom:bubble-card
         card_type: button
         button_type: name
-        entity: vacuum.sjorsje
+        entity: vacuum.robot_vacuum
         name: Start
         icon: mdi:play
         card_layout: large
-        tap_action: { action: perform-action, perform_action: vacuum.start, target: { entity_id: vacuum.sjorsje } }
+        tap_action: { action: perform-action, perform_action: vacuum.start, target: { entity_id: vacuum.robot_vacuum } }
         hold_action: { action: more-info }
         styles: |
           .bubble-button-background { opacity: 1 !important; background-color: rgba(45,170,115,0.14) !important; }
@@ -50,30 +72,164 @@ cards:
       - type: custom:bubble-card
         card_type: button
         button_type: name
-        entity: vacuum.sjorsje
+        entity: vacuum.robot_vacuum
         name: Pauze
         icon: mdi:pause
         card_layout: large
-        tap_action: { action: perform-action, perform_action: vacuum.pause, target: { entity_id: vacuum.sjorsje } }
+        tap_action: { action: perform-action, perform_action: vacuum.pause, target: { entity_id: vacuum.robot_vacuum } }
         hold_action: { action: more-info }
       - type: custom:bubble-card
         card_type: button
         button_type: name
-        entity: vacuum.sjorsje
+        entity: vacuum.robot_vacuum
         name: Naar dock
         icon: mdi:home-import-outline
         card_layout: large
-        tap_action: { action: perform-action, perform_action: vacuum.return_to_base, target: { entity_id: vacuum.sjorsje } }
+        tap_action: { action: perform-action, perform_action: vacuum.return_to_base, target: { entity_id: vacuum.robot_vacuum } }
         hold_action: { action: more-info }
       - type: custom:bubble-card
         card_type: button
         button_type: name
-        entity: vacuum.sjorsje
+        entity: vacuum.robot_vacuum
         name: Zoek
         icon: mdi:map-marker
         card_layout: large
-        tap_action: { action: perform-action, perform_action: vacuum.locate, target: { entity_id: vacuum.sjorsje } }
+        tap_action: { action: perform-action, perform_action: vacuum.locate, target: { entity_id: vacuum.robot_vacuum } }
         hold_action: { action: more-info }
+  # ── kamers ────────────────────────────────────────────────────────
+  # clean_area relies on the segment-to-area mapping in the vacuum entity's settings. Bijkeuken covers two segments
+  # (Washok and Living room1) and Hal is the Gang area; a new room on the map needs a mapping there first.
+  - type: custom:bubble-card
+    card_type: separator
+    name: Kamer schoonmaken
+  - type: grid
+    columns: 3
+    square: false
+    cards:
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        entity: vacuum.robot_vacuum
+        name: Woonkamer
+        icon: mdi:sofa-outline
+        card_layout: large
+        tap_action:
+          action: perform-action
+          perform_action: vacuum.clean_area
+          target: { entity_id: vacuum.robot_vacuum }
+          data: { cleaning_area_id: ['62f90f80a3504b7b93943b9fd6e52897'] }
+        hold_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        entity: vacuum.robot_vacuum
+        name: Eetkamer
+        icon: mdi:silverware
+        card_layout: large
+        tap_action:
+          action: perform-action
+          perform_action: vacuum.clean_area
+          target: { entity_id: vacuum.robot_vacuum }
+          data: { cleaning_area_id: ['eetkamer'] }
+        hold_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        entity: vacuum.robot_vacuum
+        name: Keuken
+        icon: mdi:faucet-variant
+        card_layout: large
+        tap_action:
+          action: perform-action
+          perform_action: vacuum.clean_area
+          target: { entity_id: vacuum.robot_vacuum }
+          data: { cleaning_area_id: ['6d233462ff764a3d8b878fb640433e11'] }
+        hold_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        entity: vacuum.robot_vacuum
+        name: Bijkeuken
+        icon: mdi:fridge-outline
+        card_layout: large
+        tap_action:
+          action: perform-action
+          perform_action: vacuum.clean_area
+          target: { entity_id: vacuum.robot_vacuum }
+          data: { cleaning_area_id: ['0015d22f04ae11ebbaebfbd3ee0f294b'] }
+        hold_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        entity: vacuum.robot_vacuum
+        name: Hal
+        icon: mdi:tunnel-outline
+        card_layout: large
+        tap_action:
+          action: perform-action
+          perform_action: vacuum.clean_area
+          target: { entity_id: vacuum.robot_vacuum }
+          data: { cleaning_area_id: ['e9789862e77a46d49616298c66e7e7d1'] }
+        hold_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        entity: vacuum.robot_vacuum
+        name: Kantoor
+        icon: mdi:desk
+        card_layout: large
+        tap_action:
+          action: perform-action
+          perform_action: vacuum.clean_area
+          target: { entity_id: vacuum.robot_vacuum }
+          data: { cleaning_area_id: ['ed323691e2024d5f93764f48137db07d'] }
+        hold_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        entity: vacuum.robot_vacuum
+        name: Slaapkamer Eva
+        icon: mdi:bed
+        card_layout: large
+        tap_action:
+          action: perform-action
+          perform_action: vacuum.clean_area
+          target: { entity_id: vacuum.robot_vacuum }
+          data: { cleaning_area_id: ['eva_slaapkamer'] }
+        hold_action: { action: more-info }
+  # ── modus ─────────────────────────────────────────────────────────
+  - type: custom:bubble-card
+    card_type: separator
+    name: Modus
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:bubble-card
+        card_type: select
+        entity: select.robot_vacuum_cleaning_mode
+        name: Schoonmaken
+        icon: mdi:broom
+        card_layout: large
+      - type: custom:bubble-card
+        card_type: select
+        entity: vacuum.robot_vacuum
+        select_attribute: fan_speed_list
+        name: Zuigkracht
+        icon: mdi:fan
+        card_layout: large
+      - type: custom:bubble-card
+        card_type: select
+        entity: select.robot_vacuum_mop_intensity
+        name: Waterhoeveelheid
+        icon: mdi:water
+        card_layout: large
+      - type: custom:bubble-card
+        card_type: select
+        entity: select.robot_vacuum_mop_mode
+        name: Dweilroute
+        icon: mdi:vector-polyline
+        card_layout: large
   # ── status ────────────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator
@@ -85,7 +241,7 @@ cards:
       - type: custom:bubble-card
         card_type: button
         button_type: state
-        entity: sensor.sjorsje_battery_level
+        entity: sensor.robot_vacuum_battery
         name: Accu
         icon: mdi:battery
         card_layout: large
@@ -93,51 +249,115 @@ cards:
         styles: |
           .bubble-state { font-size: 12.5px !important; color: #9ed9bd !important; }
         state_content: >-
-          {%- set b = states('sensor.sjorsje_battery_level') | float(-99999) -%}
-          {%- set c = is_state('binary_sensor.woonkamer_sjorsje_charging','on') -%}
-          {{ (((b | round | int) ~ '%') if b != -99999 else '—') ~ (' · laden' if c else '') }}
+          {%- set b = states('sensor.robot_vacuum_battery') | int(-1) -%}
+          {{ ((b ~ '%') if b >= 0 else '—') ~ (' · laden' if is_state('binary_sensor.robot_vacuum_charging','on') else '') }}
+      # dock problem = a water tank needs attention or the dock reports an error
       - type: custom:bubble-card
         card_type: button
         button_type: state
-        entity: binary_sensor.sjorsje_bin_full
-        name: Stofbak
-        icon: mdi:delete
+        entity: sensor.robot_vacuum_dock_error
+        name: Dock
+        icon: mdi:home-variant-outline
         card_layout: large
         tap_action: { action: more-info }
         styles: |
-          .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(226,75,74,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
-          .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(226,75,74,0.22)' : 'rgba(255,255,255,0.07)'} !important; }
-          .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#ec8a89' : '#8f8e9e'} !important; }
-        state_content: "{{ 'Vol — legen' if is_state('binary_sensor.sjorsje_bin_full','on') else 'Leeg' }}"
+          .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const bad = hass.states['binary_sensor.robot_vacuum_dock_dirty_water_box']?.state === 'on' || hass.states['binary_sensor.robot_vacuum_dock_clean_water_box']?.state === 'on' || (state !== 'ok' && state !== 'unavailable' && state !== 'unknown'); return bad ? 'rgba(226,75,74,0.16)' : 'rgba(255,255,255,0.04)'; })()} !important; }
+          .bubble-state { font-size: 12.5px !important; color: ${(() => { const bad = hass.states['binary_sensor.robot_vacuum_dock_dirty_water_box']?.state === 'on' || hass.states['binary_sensor.robot_vacuum_dock_clean_water_box']?.state === 'on' || (state !== 'ok' && state !== 'unavailable' && state !== 'unknown'); return bad ? '#ec8a89' : '#8f8e9e'; })()} !important; }
+        state_content: >-
+          {%- set p = [] -%}
+          {%- if is_state('binary_sensor.robot_vacuum_dock_dirty_water_box','on') -%}{%- set p = p + ['vuilwater vol'] -%}{%- endif -%}
+          {%- if is_state('binary_sensor.robot_vacuum_dock_clean_water_box','on') -%}{%- set p = p + ['schoonwater leeg'] -%}{%- endif -%}
+          {%- if states('sensor.robot_vacuum_dock_error') not in ['ok','unavailable','unknown'] -%}{%- set p = p + [state_translated('sensor.robot_vacuum_dock_error')] -%}{%- endif -%}
+          {{ p | join(' · ') if p else 'OK' }}
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.robot_vacuum_error
+        name: Robot
+        icon: mdi:alert-circle-outline
+        card_layout: large
+        tap_action: { action: more-info }
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: ${state !== 'none' && state !== 'unavailable' ? 'rgba(226,75,74,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
+          .bubble-state { font-size: 12.5px !important; color: ${state !== 'none' && state !== 'unavailable' ? '#ec8a89' : '#8f8e9e'} !important; }
+        state_content: >-
+          {{ 'Geen fout' if states('sensor.robot_vacuum_error') in ['none','unavailable','unknown'] else state_translated('sensor.robot_vacuum_error') }}
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: binary_sensor.robot_vacuum_mop_attached
+        name: Mop
+        icon: mdi:spray-bottle
+        card_layout: large
+        tap_action: { action: more-info }
+        styles: |
+          .bubble-state { font-size: 12.5px !important; color: #8f8e9e !important; }
+        state_content: >-
+          {%- set d = states('sensor.robot_vacuum_dock_mop_drying_remaining_time') | float(0) -%}
+          {{ ('Gemonteerd' if is_state('binary_sensor.robot_vacuum_mop_attached','on') else 'Niet gemonteerd')
+             ~ ((' · droogt nog ' ~ (d * 60) | round | int ~ ' min') if d > 0 else '') }}
+  # ── onderhoud ─────────────────────────────────────────────────────
+  - type: custom:bubble-card
+    card_type: separator
+    name: Onderhoud
+  - type: custom:expander-card
+    title: Onderdelen & dock
+    cards:
+      - type: entities
+        show_header_toggle: false
+        entities:
+          - entity: sensor.robot_vacuum_main_brush_time_left
+            name: Hoofdborstel
+          - entity: sensor.robot_vacuum_side_brush_time_left
+            name: Zijborstel
+          - entity: sensor.robot_vacuum_filter_time_left
+            name: Filter
+          - entity: sensor.robot_vacuum_sensor_time_left
+            name: Sensoren reinigen
+          - entity: sensor.robot_vacuum_dock_strainer_time_left
+            name: Zeef dock
+          - type: divider
+          - entity: switch.robot_vacuum_dock_dust_emptying
+            name: Stofbak legen
+          - entity: select.robot_vacuum_dock_empty_mode
+            name: Leegmodus
+          - entity: switch.robot_vacuum_dock_mop_washing
+            name: Mop wassen
+          - entity: switch.robot_vacuum_dock_mop_drying
+            name: Mop drogen
+          - type: divider
+          - entity: switch.robot_vacuum_do_not_disturb
+            name: Niet storen
+          - entity: time.robot_vacuum_do_not_disturb_begin
+            name: Niet storen vanaf
+          - entity: time.robot_vacuum_do_not_disturb_end
+            name: Niet storen tot
+          - entity: switch.robot_vacuum_dock_child_lock
+            name: Kinderslot
+          - entity: number.robot_vacuum_volume
+            name: Volume
   # ── statistieken ──────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator
     name: Statistieken
   - type: custom:expander-card
-    title: Missies & verbruik
+    title: Beurten & oppervlak
     cards:
       - type: entities
         show_header_toggle: false
         entities:
-          - entity: sensor.sjorsje_total_missions
+          - entity: sensor.robot_vacuum_cleaning_area
+            name: Deze beurt oppervlak
+          - entity: sensor.robot_vacuum_cleaning_time
+            name: Deze beurt duur
+          - entity: sensor.robot_vacuum_last_clean_begin
+            name: Laatste beurt gestart
+          - entity: sensor.robot_vacuum_last_clean_end
+            name: Laatste beurt klaar
+          - type: divider
+          - entity: sensor.robot_vacuum_total_cleaning_count
             name: Totaal beurten
-          - entity: sensor.sjorsje_successful_missions
-            name: Geslaagd
-          - entity: sensor.sjorsje_canceled_missions
-            name: Geannuleerd
-          - entity: sensor.sjorsje_failed_missions
-            name: Mislukt
-          - type: divider
-          - entity: sensor.sjorsje_total_cleaning_time
+          - entity: sensor.robot_vacuum_total_cleaning_area
+            name: Totaal oppervlak
+          - entity: sensor.robot_vacuum_total_cleaning_time
             name: Totale schoonmaaktijd
-          - entity: sensor.sjorsje_average_mission_time
-            name: Gemiddelde beurt
-          - entity: sensor.sjorsje_battery_cycles
-            name: Accucycli
-          - type: divider
-          - entity: sensor.sjorsje_power
-            name: Verbruik nu
-          - entity: sensor.sjorsje_energy_daily
-            name: Verbruik vandaag
-          - entity: sensor.sjorsje_energy_weekly
-            name: Verbruik deze week

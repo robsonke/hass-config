@@ -62,10 +62,6 @@
     to: home
     for: 0:00:30
     trigger: state
-  - entity_id: device_tracker.ix3_50_xdrive_location
-    to: home
-    from: not_home
-    trigger: state
   conditions:
   - condition: and
     conditions:
@@ -259,11 +255,14 @@
       state: 'off'
   actions:
   - action: input_boolean.turn_on
-    entity_id: input_boolean.enable_automatic_lights
+    target:
+      entity_id: input_boolean.enable_automatic_lights
   - action: input_boolean.turn_on
-    entity_id: input_boolean.enable_automatic_garden_lights
+    target:
+      entity_id: input_boolean.enable_automatic_garden_lights
   - action: input_boolean.turn_on
-    entity_id: input_boolean.enable_automatic_screens
+    target:
+      entity_id: input_boolean.enable_automatic_screens
 - id: groundfloor_lights_on_when_dark_away
   alias: Lights - Turn on lights when dark - away
   description: Switch standard lights on when it's after 2 PM and light level too
@@ -276,31 +275,24 @@
     for:
       minutes: 5
   conditions:
-  - condition: and
-    conditions:
-    - condition: state
-      entity_id: light.socket2_light_couch
-      state: 'off'
-    - condition: time
-      after: '14:00'
-      before: '22:30'
-    - condition: state
-      entity_id: input_boolean.enable_automatic_lights
-      state: 'on'
-    - condition: state
-      entity_id: zone.home
-      state: '0'
-    - condition: state
-      entity_id: input_boolean.guest_mode
-      state: 'off'
+  - condition: state
+    entity_id: light.socket2_light_couch
+    state: 'off'
+  - condition: time
+    after: '14:00'
+    before: '22:30'
+  - condition: state
+    entity_id: input_boolean.enable_automatic_lights
+    state: 'on'
+  - condition: state
+    entity_id: zone.home
+    state: '0'
+  - condition: state
+    entity_id: input_boolean.guest_mode
+    state: 'off'
   actions:
   - action: script.lights_on_away
     data: {}
-  - delay:
-      hours: 0
-      minutes: 0
-      seconds: 10
-      milliseconds: 0
   mode: single
 - id: groundfloor_lights_on_when_dark_home
   alias: Lights - Turn on lights when dark - home
@@ -314,24 +306,21 @@
     for:
       minutes: 5
   conditions:
-  - condition: and
-    conditions:
-    - condition: time
-      after: '10:00'
-      before: '22:30'
-    - condition: state
-      entity_id: input_boolean.enable_automatic_lights
-      state: 'on'
-    - condition: state
-      entity_id: binary_sensor.people_home_and_awake
-      state: 'on'
+  - condition: time
+    after: '10:00'
+    before: '22:30'
+  - condition: state
+    entity_id: input_boolean.enable_automatic_lights
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.people_home_and_awake
+    state: 'on'
   - condition: state
     entity_id: alarm_control_panel.alarmo
     state: disarmed
   actions:
   - action: script.lights_on_home
     data: {}
-  - delay: '1'
   mode: single
 - id: calendar_trash_alert
   alias: Calendar - Afval Calendar Alert
@@ -424,6 +413,10 @@
       - condition: state
         entity_id: light.hue_lily_light_fence_1
         state: 'off'
+        for:
+          hours: 0
+          minutes: 15
+          seconds: 0
     - alias: In the morning it should be dark enough and not just turned off by the
         other automation
       condition: and
@@ -435,9 +428,6 @@
       - condition: state
         entity_id: input_boolean.enable_automatic_garden_lights
         state: 'on'
-      - condition: state
-        entity_id: light.hue_lily_light_fence_1
-        state: 'off'
       - condition: or
         conditions:
         - condition: state
@@ -458,13 +448,6 @@
           entity_id: sun.sun
           attribute: elevation
           below: '-4'
-  - condition: state
-    entity_id: light.hue_lily_light_fence_1
-    state: 'off'
-    for:
-      hours: 0
-      minutes: 15
-      seconds: 0
   actions:
   - action: light.turn_on
     data:
@@ -622,40 +605,20 @@
     - condition: time
       before: 05:00
   actions:
-  - parallel:
-    - action: script.sleep_well
-      data: {}
-    - sequence:
-      - action: light.turn_on
-        data:
-          brightness_pct: 30
-        target:
-          entity_id: light.dimmer_hall
-      - delay:
-          hours: 0
-          minutes: 0
-          seconds: 15
-          milliseconds: 0
-      - action: light.turn_off
-        target:
-          entity_id: light.dimmer_hall
-        data: {}
-      alias: Turn on hall light shortly
-  - alias: Turn off the couch and corner light too if it's after 11 pm
+  - action: script.sleep_well
+    data: {}
+  - alias: Turn off the last lights too if it's after 11 pm
     if:
     - condition: time
       after: '22:55:00'
       before: 05:00:00
     then:
-    - action: light.turn_off
-      target:
-        entity_id:
-        - light.socket1_light_corner
-        - light.socket2_light_couch
+    - action: script.lights_last_off
       data: {}
-  - action: input_boolean.turn_off
-    target:
-      entity_id: input_boolean.lights_downstairs_auto_dark
+    else:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.lights_downstairs_auto_dark
   mode: single
 - id: lights_turn_off_bedtime_auto
   alias: Lights - Turn off lights automatically - bedtime
@@ -667,33 +630,25 @@
     entity_id: zone.home
     to: '0'
   conditions:
-  - condition: and
-    conditions:
-    - condition: state
-      entity_id: light.socket2_light_couch
-      state: 'on'
-    - condition: time
-      after: '23:03'
-    - condition: state
-      entity_id: input_boolean.enable_automatic_lights
-      state: 'on'
-    - condition: state
-      entity_id: zone.home
-      state: '0'
-    - condition: state
-      entity_id: input_boolean.guest_mode
-      state: 'off'
+  - condition: state
+    entity_id: light.socket2_light_couch
+    state: 'on'
+  - condition: time
+    after: '23:03'
+  - condition: state
+    entity_id: input_boolean.enable_automatic_lights
+    state: 'on'
+  - condition: state
+    entity_id: zone.home
+    state: '0'
+  - condition: state
+    entity_id: input_boolean.guest_mode
+    state: 'off'
   actions:
   - action: script.sleep_well
     data: {}
-  - action: light.turn_off
-    target:
-      entity_id:
-      - light.socket1_light_corner
-      - light.socket2_light_couch
-  - action: input_boolean.turn_off
-    target:
-      entity_id: input_boolean.lights_downstairs_auto_dark
+  - action: script.lights_last_off
+    data: {}
   mode: single
 - id: closet_light_turn_on
   alias: Lights - Turn on lights when closet door opens
@@ -755,25 +710,9 @@
         data: {}
         target:
           entity_id: media_player.eetkamer
-  - condition: or
-    alias: Dark enough - by light sensor, or by sun elevation if that is dead
-    conditions:
-    - condition: numeric_state
-      entity_id: sensor.light_sensor_living_illuminance
-      below: '60'
-    - condition: and
-      note: Fallback for when the living room light sensor goes offline. That sensor
-        crosses 60 lux at about +8.5 deg elevation.
-      conditions:
-      - condition: state
-        entity_id: sensor.light_sensor_living_illuminance
-        state:
-        - unavailable
-        - unknown
-      - condition: numeric_state
-        entity_id: sun.sun
-        attribute: elevation
-        below: 9
+  - condition: state
+    entity_id: binary_sensor.dark_enough
+    state: 'on'
   - action: light.turn_on
     data:
       brightness_pct: 40
@@ -781,6 +720,8 @@
       entity_id:
       - light.kitchendesk_light
       - light.diningtable_light
+  - action: script.lights_ambient_downstairs
+    data: {}
   - if:
     - condition: state
       entity_id: input_boolean.kerstverlichting
@@ -822,8 +763,7 @@
     data:
       sonos_entity: media_player.eetkamer
       volume: 30
-      message: Wakker worden, {{ entity_name(trigger.entity_id) }}
-        komt er aan!
+      message: Wakker worden, {{ entity_name(trigger.entity_id) }} komt er aan!
   - delay: '2'
   mode: single
 - id: presence_frigate_object_detection
@@ -887,9 +827,13 @@
   - condition: numeric_state
     entity_id: sensor.light_sensor_garden_illuminance
     below: 10
-  - condition: state
-    entity_id: light.lights_garden
-    state: 'off'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: light.lights_garden
+      state: 'off'
+    - condition: template
+      value_template: '{{ this.attributes.current | int(0) > 0 }}'
   actions:
   - action: light.turn_on
     target:
@@ -899,48 +843,6 @@
     target:
       entity_id: light.lights_garden
   mode: restart
-- id: sjorsje_bin_full
-  alias: Vacuum - Sjorsje Bin Full
-  triggers:
-  - entity_id: binary_sensor.sjorsje_bin_full
-    trigger: state
-    to: 'on'
-  actions:
-  - action: notify.all_phones
-    data:
-      message: "\U0001F9F9 Sjorsje's opvangbak zit vol"
-      data:
-        persistent: true
-        tag: persistent
-  - action: persistent_notification.create
-    data:
-      notification_id: vacuum_sjorsje_bin_full
-      title: Opvangbak Sjorsje
-      message: "\U0001F9F9 Sjorsje's opvangbak zit vol"
-- alias: Vacuum - Sjorsje Battery Empty
-  id: sjorsje_battery_empty
-  triggers:
-  - entity_id: sensor.sjorsje_battery_level
-    trigger: numeric_state
-    below: 20
-  conditions:
-  - condition: template
-    alias: Niet her-armeerd vanuit unavailable/unknown
-    value_template: "{{ trigger is not defined\n   or trigger.from_state is not defined\n
-      \  or trigger.from_state is none\n   or trigger.from_state.state not in ['unknown',
-      'unavailable'] }}\n"
-  actions:
-  - action: notify.all_phones
-    data:
-      message: "\U0001F50B Sjorsje's accu raakt leeg"
-      data:
-        persistent: true
-        tag: persistent
-  - action: persistent_notification.create
-    data:
-      notification_id: vacuum_sjorsje_battery_empty
-      title: Accu Sjorsje
-      message: "\U0001F50B Sjorsje's accu raakt leeg"
 - id: '1620203713941'
   alias: Locks - Auto lock the doors
   description: We didn't enable the Guest mode and we both left, lock the doors if
@@ -1444,7 +1346,14 @@
     event_type: timer.finished
     event_data:
       entity_id: timer.alarm_pause
-  conditions: []
+  # Only re-arm an empty house; otherwise the "both away" automation arms it later.
+  conditions:
+  - condition: state
+    entity_id: zone.home
+    state: '0'
+  - condition: state
+    entity_id: input_boolean.guest_mode
+    state: 'off'
   actions:
   - action: alarm_control_panel.alarm_arm_away
     target:
@@ -1541,8 +1450,8 @@
       sonos_entity: media_player.eetkamer
       volume: 20
       message: "Alarm kan niet geactiveerd worden omdat: {% for entity_id in trigger.event.data.sensors
-        %}\n  - {{ entity_name(entity_id) }} staat {{ states(entity_id)
-        }}\n{% endfor %}\n"
+        %}\n  - {{ entity_name(entity_id) }} staat {{ states(entity_id) }}\n{% endfor
+        %}\n"
   mode: single
 - id: '1633552734408'
   alias: Alarm - Enable guest mode when nanny or cleaner home
@@ -1599,17 +1508,15 @@
     from: not_home
     to: home
   conditions:
-  - condition: and
-    conditions:
-    - condition: state
-      entity_id: input_boolean.enable_automatic_lights
-      state: 'on'
-    - condition: state
-      entity_id: light.livingfront_light
-      state: 'off'
-    - condition: state
-      entity_id: binary_sensor.dark_enough
-      state: 'on'
+  - condition: state
+    entity_id: input_boolean.enable_automatic_lights
+    state: 'on'
+  - condition: state
+    entity_id: light.livingfront_light
+    state: 'off'
+  - condition: state
+    entity_id: binary_sensor.dark_enough
+    state: 'on'
   actions:
   - action: script.lights_on_home
     data: {}
@@ -1627,25 +1534,23 @@
       minutes: 1
       seconds: 0
   conditions:
-  - condition: and
+  - condition: state
+    entity_id: input_boolean.guest_mode
+    state: 'off'
+  - condition: or
     conditions:
     - condition: state
-      entity_id: input_boolean.guest_mode
-      state: 'off'
-    - condition: or
-      conditions:
-      - condition: state
-        entity_id: light.livingfront_light
-        state: 'on'
-      - condition: state
-        entity_id: light.kitchendesk_light
-        state: 'on'
-      - condition: state
-        entity_id: light.diningtable_light
-        state: 'on'
-    - condition: state
-      entity_id: binary_sensor.dark_enough
+      entity_id: light.livingfront_light
       state: 'on'
+    - condition: state
+      entity_id: light.kitchendesk_light
+      state: 'on'
+    - condition: state
+      entity_id: light.diningtable_light
+      state: 'on'
+  - condition: state
+    entity_id: binary_sensor.dark_enough
+    state: 'on'
   actions:
   - action: light.turn_off
     target:
@@ -1655,68 +1560,7 @@
       - light.livingfront_light
       - light.office_light
     data: {}
-  - action: light.turn_on
-    target:
-      entity_id:
-      - light.livingback_light
-      - light.kitchen_light
-      - light.dining_light
-      - light.eva_corridor_light
-      - light.socket2_light_couch
-      - light.socket1_light_corner
-    data:
-      brightness_pct: 30
-  mode: single
-- id: '1635280845679'
-  alias: Lights - Turn off lights when lighter
-  description: Turn off lights in the morning or during the day after a darker period
-  triggers:
-  - trigger: numeric_state
-    entity_id: sensor.light_sensor_living_illuminance
-    above: '60'
-    for:
-      hours: 0
-      minutes: 5
-      seconds: 0
-    id: illuminance
-  - trigger: numeric_state
-    entity_id: sun.sun
-    attribute: elevation
-    above: 9
-    id: sun_fallback
-    note: 'Fallback for when the living room light sensor goes offline. Calibrated
-      against its own history: it crosses 60 lux at about +8.5 deg elevation, morning
-      and evening alike. Only honoured while that sensor is actually unavailable -
-      see the guard condition below.'
-  conditions:
-  - condition: or
-    alias: Light sensor said bright, or it died and the sun stands in
-    conditions:
-    - condition: trigger
-      id: illuminance
-    - condition: state
-      entity_id: sensor.light_sensor_living_illuminance
-      state:
-      - unavailable
-      - unknown
-  - condition: and
-    conditions:
-    - condition: time
-      after: 05:00
-      before: '22:30'
-    - condition: state
-      entity_id: input_boolean.enable_automatic_lights
-      state: 'on'
-    - condition: or
-      conditions:
-      - condition: state
-        entity_id: light.socket1_light_corner
-        state: 'on'
-      - condition: state
-        entity_id: light.kitchendesk_light
-        state: 'on'
-  actions:
-  - action: script.lights_down_stairs_off
+  - action: script.lights_ambient_downstairs
     data: {}
   mode: single
 - id: '1635281191811'
@@ -1838,44 +1682,10 @@
     after: '21:00'
     before: 05:00
   actions:
-  - parallel:
-    - action: script.sleep_well
-      data: {}
-    - action: alarm_control_panel.alarm_arm_night
-      target:
-        entity_id: alarm_control_panel.alarmo
-      data: {}
-    - sequence:
-      - action: light.turn_on
-        data:
-          brightness_pct: 30
-        target:
-          entity_id: light.dimmer_hall
-      - delay:
-          hours: 0
-          minutes: 0
-          seconds: 15
-          milliseconds: 0
-      - action: light.turn_off
-        target:
-          entity_id: light.dimmer_hall
-        data: {}
-      alias: Turn on hall light shortly
-  - alias: Turn off the couch and corner light too if it's after 11 pm
-    if:
-    - condition: time
-      after: '22:55:00'
-      before: 05:00:00
-    then:
-    - action: light.turn_off
-      target:
-        entity_id:
-        - light.socket1_light_corner
-        - light.socket2_light_couch
-      data: {}
-  - action: input_boolean.turn_off
+  - action: alarm_control_panel.alarm_arm_night
     target:
-      entity_id: input_boolean.lights_downstairs_auto_dark
+      entity_id: alarm_control_panel.alarmo
+    data: {}
   mode: single
 - id: '1641574319382'
   alias: Energy - Count Water Usage
@@ -1933,8 +1743,8 @@
 - id: '1644162797655'
   alias: Heating - Control heating bedroom
   description: Heat between 10h and 22h while the room is below the heater's own setpoint,
-    the windows are closed and the price is under 110% of today's average. Change the
-    setpoint on the heater. The Shelly plug cuts its power from 22:05 to 09:55.
+    the windows are closed and the price is under 110% of today's average. Change
+    the setpoint on the heater. The Shelly plug cuts its power from 22:05 to 09:55.
   triggers:
   - trigger: homeassistant
     event: start
@@ -2110,42 +1920,6 @@
         entity_id:
         - light.kerst_buiten
   mode: restart
-- id: '1645647196286'
-  alias: Windows - Masterbedroom open and low temperature
-  description: ''
-  use_blueprint:
-    path: robsonke/window-open-temperature.yaml
-    input:
-      temp_sensor: sensor.climate_sensor_masterbedroom_temperature
-      window_sensor:
-      - binary_sensor.window_masterbed_1_openclose_contact
-      - binary_sensor.window_masterbedroom_2_contact
-      min_temp: 15
-      actions:
-      - action: notify.all_phones
-        data:
-          message: "\U0001F3E0 Een raam in de slaapkamer staat open en het begint
-            nu wel een beetje fris te worden."
-          data:
-            persistent: true
-            tag: persistent
-- id: '1645648632551'
-  alias: Windows - Noa open and low temperature
-  description: ''
-  use_blueprint:
-    path: robsonke/window-open-temperature.yaml
-    input:
-      temp_sensor: sensor.climate_sensor_noa_temperature
-      window_sensor: binary_sensor.window_noaroom_openclose_contact
-      min_temp: 15
-      actions:
-      - action: notify.all_phones
-        data:
-          message: "\U0001F3E0 Het raam bij Noa staat open en het begint nu wel een
-            beetje fris te worden."
-          data:
-            persistent: true
-            tag: persistent
 - id: '1659861088978'
   alias: Screens - Close screens zijraam on warm sunny days
   description: In case it's warm and sunny, close the screens in the morning but the
@@ -2245,22 +2019,25 @@
       hours: 0
       minutes: 1
       seconds: 0
+  # Both directions without delay: when the filter pump stops, the heat pump must stop with it (no flow).
   - trigger: state
     entity_id:
     - binary_sensor.pool_pump_active
     to:
     - 'on'
+    - 'off'
     from:
+    - 'on'
     - 'off'
   - trigger: state
-    entity_id: input_boolean.enable_pool_automations
-    from: 'off'
-    to: 'on'
-    note: Re-evaluate straight away when the pool automations are switched back on.
+    entity_id: input_boolean.pool_winter_mode
+    from: 'on'
+    to: 'off'
+    note: Re-evaluate straight away when winter mode is switched off.
   conditions:
   - condition: state
-    entity_id: input_boolean.enable_pool_automations
-    state: 'on'
+    entity_id: input_boolean.pool_winter_mode
+    state: 'off'
   actions:
   - choose:
     - conditions:
@@ -2332,8 +2109,7 @@
     between 20 and 24, which switched the unit off across the entire comfort band
     and held the house at ~19 all of last winter.
 
-    climate.warmtepomp is set for the dashboard header only; nothing in the control
-    path reads it any more. Heating-season switch-on lives in HVAC - Control the heatpump.'
+    Heating-season switch-on lives in HVAC - Control the heatpump.'
   triggers:
   - trigger: state
     entity_id: binary_sensor.heating_season
@@ -2361,11 +2137,6 @@
           entity_id: select.operation_mode
           state: heating
       sequence:
-      - action: climate.set_hvac_mode
-        target:
-          entity_id: climate.warmtepomp
-        data:
-          hvac_mode: heat
       - action: select.select_option
         target:
           entity_id: select.operation_mode
@@ -2387,11 +2158,6 @@
           entity_id: switch.climate_control
           state: 'on'
       sequence:
-      - action: climate.set_hvac_mode
-        target:
-          entity_id: climate.warmtepomp
-        data:
-          hvac_mode: cool
       - action: select.select_option
         target:
           entity_id: select.operation_mode
@@ -2415,11 +2181,6 @@
           entity_id: switch.climate_control
           state: 'off'
       sequence:
-      - action: climate.set_hvac_mode
-        target:
-          entity_id: climate.warmtepomp
-        data:
-          hvac_mode: 'off'
       - action: switch.turn_off
         target:
           entity_id: switch.climate_control
@@ -2466,54 +2227,6 @@
       notification_id: system_alert_in_case_of_heavy_water_usage_in_one_day
       title: Water verbruik
       message: "\U0001F4A6 Let op, we hebben vandaag al meer dan 5 kuub water verbruikt!"
-  mode: single
-- id: '1663403485592'
-  alias: HVAC - Set default temperature
-  description: This sets the temperature based on the heating or cooling mode. We
-    also reset the target temperature every night, in case somebody overruled it.
-    Overall, heatpumps better have some kind of default minimum, so we never go below
-    18 degrees
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_number.hvac_winter_target_temperature
-    - input_number.hvac_summer_target_temperature
-  - trigger: time
-    at: 02:00:00
-  conditions:
-  - alias: Both target-temperature helpers have a value
-    condition: template
-    value_template: "{{ has_value('input_number.hvac_winter_target_temperature')\n
-      \  and has_value('input_number.hvac_summer_target_temperature') }}\n"
-  actions:
-  - choose:
-    - conditions:
-      - condition: state
-        entity_id: select.operation_mode
-        state: heating
-      sequence:
-      - action: climate.set_temperature
-        data:
-          temperature: '{{ states(''input_number.hvac_winter_target_temperature'')
-            | float }}'
-        target:
-          entity_id: climate.warmtepomp
-        alias: Heat - Set temperature to the winter target during the day
-    - conditions:
-      - condition: state
-        entity_id: select.operation_mode
-        state: cooling
-      sequence:
-      - action: climate.set_temperature
-        data:
-          temperature: '{{ states(''input_number.hvac_summer_target_temperature'')
-            | float }}'
-        target:
-          entity_id: climate.warmtepomp
-        alias: Cool - Set temperature to the summer target
-    alias: Set the right target temperature, depending on season
-  trace:
-    stored_traces: 20
   mode: single
 - id: '1663405385606'
   alias: HVAC - Control the heatpump
@@ -2788,6 +2501,11 @@
     entity_id:
     - binary_sensor.window_masterbed_1_openclose_contact
     - binary_sensor.window_masterbedroom_2_contact
+  # The window boundaries only count when the automation actually runs at them.
+  - trigger: time
+    at:
+    - '10:00:00'
+    - '22:00:00'
   actions:
   - choose:
     - conditions:
@@ -2818,7 +2536,7 @@
         target:
           entity_id: humidifier.master_bedroom
         data:
-          mode: Smart
+          mode: auto
     default:
     - action: humidifier.turn_off
       target:
@@ -2880,7 +2598,7 @@
   triggers:
   - trigger: state
     entity_id:
-    - vacuum.sjorsje
+    - vacuum.robot_vacuum
     to: unavailable
     for:
       hours: 0
@@ -2911,8 +2629,8 @@
       seconds: 0
   conditions:
   - condition: state
-    entity_id: input_boolean.enable_pool_automations
-    state: 'on'
+    entity_id: input_boolean.pool_winter_mode
+    state: 'off'
   - alias: Pump has been running for 30 minutes
     condition: state
     entity_id: binary_sensor.pool_pump_active
@@ -3026,8 +2744,8 @@
     from: armed_night
   conditions:
   - condition: state
-    entity_id: input_boolean.enable_pool_automations
-    state: 'on'
+    entity_id: input_boolean.pool_winter_mode
+    state: 'off'
   actions:
   - choose:
     - conditions:
@@ -3064,15 +2782,15 @@
     entity_id:
     - schedule.pool_filter_pump_schedule
   - trigger: state
-    entity_id: input_boolean.enable_pool_automations
-    from: 'off'
-    to: 'on'
-    note: Switching the pool automations back on mid-block would otherwise leave the
-      pump wrong until the next schedule change.
+    entity_id: input_boolean.pool_winter_mode
+    from: 'on'
+    to: 'off'
+    note: Switching winter mode off mid-block would otherwise leave the pump wrong
+      until the next schedule change.
   conditions:
   - condition: state
-    entity_id: input_boolean.enable_pool_automations
-    state: 'on'
+    entity_id: input_boolean.pool_winter_mode
+    state: 'off'
   actions:
   - choose:
     - conditions:
@@ -3268,23 +2986,6 @@
       title: Addons down
       message: "\U0001F4A1 Let op, er zijn addons down"
   mode: single
-- id: '1691828355364'
-  alias: Windows - Eva open and low temperature
-  description: ''
-  use_blueprint:
-    path: robsonke/window-open-temperature.yaml
-    input:
-      temp_sensor: sensor.climate_sensor_eva_temperature
-      window_sensor: binary_sensor.window_eva_openclose_contact
-      min_temp: 15
-      actions:
-      - action: notify.all_phones
-        data:
-          message: "\U0001F3E0 Het raam bij Eva staat open en het begint nu wel een
-            beetje fris te worden."
-          data:
-            persistent: true
-            tag: persistent
 - id: '1706294943705'
   alias: Music - Control sonos bedroom
   description: ''
@@ -3530,26 +3231,8 @@
     entity_id: alarm_control_panel.alarmo
     state: armed_night
   actions:
-  - action: light.turn_off
-    metadata: {}
+  - action: script.lights_last_off
     data: {}
-    target:
-      entity_id:
-      - light.socket1_light_corner
-      - light.socket2_light_couch
-  - if:
-    - condition: state
-      entity_id: input_boolean.kerstverlichting
-      state: 'on'
-    then:
-    - action: light.turn_off
-      data: {}
-      target:
-        entity_id:
-        - light.kerst_binnen
-  - action: input_boolean.turn_off
-    target:
-      entity_id: input_boolean.lights_downstairs_auto_dark
   mode: single
 - id: '1718380304677'
   alias: Energy - Zonnepanelen beperken als teruglevering geld kost
@@ -4071,28 +3754,29 @@
     for 45 minutes, the unit is not reheating and something is broken. Notify only,
     do not act - intervening would mask the real problem.
 
-    The from_state guard is needed because this sensor is known to flicker to unavailable
-    (observed 8, 9 and 14 Sept 2026); a blip or restart rearms the numeric_state trigger
-    and it fires again on an unchanged value. The platform check comes first because
-    trigger.from_state is undefined for non-state triggers.'
+    Reads the LOCAL water heater: the Onecta tank sensor lags 20-40 min and raised a false
+    alarm on 24 Nov 2026 (tank back at 42 by 22:00, cloud still said 32 at 22:22). The
+    from_state guard stops a blip or restart from rearming the trigger on an unchanged value;
+    the platform check comes first because trigger.from_state is undefined otherwise.'
   triggers:
   - trigger: numeric_state
-    entity_id: sensor.domestichotwatertank_tank_temperature
+    entity_id: water_heater.domestic_hot_water_tank
+    attribute: current_temperature
     below: 36
     for:
       minutes: 45
   conditions:
   - condition: template
     value_template: "{{ trigger.platform != 'numeric_state'\n   or (trigger.from_state
-      is not none\n       and trigger.from_state.state | is_number) }}"
+      is not none\n       and trigger.from_state.attributes.current_temperature is number) }}"
   actions:
   - action: persistent_notification.create
     metadata: {}
     data:
       notification_id: dhw_tank_cold
       title: Tapwatervat blijft koud
-      message: Het tapwatervat staat al 45 minuten onder 36 graden ({{ states('sensor.domestichotwatertank_tank_temperature')
-        }} °C). De warmtepomp verwarmt niet bij. Controleer de unit.
+      message: Het tapwatervat staat al 45 minuten onder 36 graden ({{ state_attr('water_heater.domestic_hot_water_tank',
+        'current_temperature') }} °C). De warmtepomp verwarmt niet bij. Controleer de unit.
   mode: single
 - id: hvac_apply_lwt_offset
   alias: HVAC - Pas de watertemperatuur-offset toe
@@ -4151,14 +3835,23 @@
     thermostat-off is the first upper guard. Heating only: in cooling this entity
     writes the cooling setpoint.
 
+    Its wall sensor reads warmer than the downstairs mean, so "top of the band" is
+    band_high plus hvac_daikin_sensor_bias, in the Daikin''s 0.5 K steps.
+
     Gated on enable_automatic_hvac, not on hvac_offset_control, so the dry run (phase
     2) has the parked setpoint without any offset writes. One Onecta write per drift.'
+  variables:
+    parked: "{{ ([((states('input_number.hvac_band_high') | float(21.5)\n
+      \           + states('input_number.hvac_daikin_sensor_bias') | float(0)) * 2)
+      | round(0) / 2, 30] | min) }}"
   triggers:
   - trigger: state
     entity_id: climate.room_temperature
     attribute: temperature
   - trigger: state
-    entity_id: input_number.hvac_band_high
+    entity_id:
+    - input_number.hvac_band_high
+    - input_number.hvac_daikin_sensor_bias
   - trigger: state
     entity_id: select.operation_mode
     to: heating
@@ -4176,15 +3869,39 @@
     above: 30
   - condition: template
     value_template: "{{ has_value('climate.room_temperature')\n   and (state_attr('climate.room_temperature',
-      'temperature') | float(-1))\n       != (states('input_number.hvac_band_high')
-      | float(21.5)) }}"
+      'temperature') | float(-1))\n       != (parked | float) }}"
   actions:
   - action: climate.set_temperature
     target:
       entity_id: climate.room_temperature
     data:
-      temperature: '{{ states(''input_number.hvac_band_high'') | float(21.5) }}'
+      temperature: '{{ parked }}'
   mode: single
+- id: hvac_band_from_thermostat
+  alias: HVAC - Comfortband boven volgt onder
+  description: 'Comforttemperatuur (hvac_band_low) is the one comfort setting. The band
+    top follows 2 K above it, so the price and sun plan has room to shift heat, capped
+    at the band_high helper max of 24.'
+  triggers:
+  - trigger: state
+    entity_id: input_number.hvac_band_low
+    not_to:
+    - unavailable
+    - unknown
+  - trigger: homeassistant
+    event: start
+  conditions:
+  - condition: template
+    value_template: "{{ has_value('input_number.hvac_band_low')
+      and states('input_number.hvac_band_high') | float(-1)
+          != [states('input_number.hvac_band_low') | float + 2, 24] | min }}"
+  actions:
+  - action: input_number.set_value
+    target:
+      entity_id: input_number.hvac_band_high
+    data:
+      value: "{{ [states('input_number.hvac_band_low') | float + 2, 24] | min }}"
+  mode: restart
 - id: switch_master_main
   alias: Switches - Master bedroom main light
   description: Tap dial button 2.
@@ -4353,9 +4070,9 @@
   max_exceeded: silent
 - id: office_motion_light
   alias: Motion Lights - Control office light
-  description: 'Motion switches the office light on when the room is dark and occupancy
-    has held for 30 s, and off after 15 min without motion - but only when motion
-    switched it on. The IKEA sensor is PIR and misses someone sitting still: on 2026-10-06
+  description: 'Motion switches the office light on at the first detection when the
+    room is dark, and off after 15 min without motion - but only when motion switched
+    it on. The IKEA sensor is PIR and misses someone sitting still: on 2026-10-06
     it went up to 25 min between detections during desk work, so 15 min can switch
     the light off on a still sitter; chosen by Rob on 2026-10-08. A light switched
     on by hand is left alone. Queued, not restart: the timeouts live in the triggers''
@@ -4367,12 +4084,8 @@
     from: 'off'
     to: 'on'
     id: motion
-    for:
-      seconds: 30
-    note: 'One PIR detection holds occupancy on for 22-26 s (2026-10-08 history),
-      so 30 s means motion was seen again after the first one: someone stays, not
-      walks past. Single blips at 12:56, 17:00, 18:06, 19:05 and 19:49 each lit the
-      light for 30+ min.'
+    note: 'No for: - Rob chose an instant light on 2026-11-19 over filtering walk-pasts,
+      which now keep the light on for 15 min.'
   - trigger: state
     entity_id: binary_sensor.kantoor_ikea_motion_sensor_office_occupancy
     to: 'off'
@@ -4472,15 +4185,15 @@
   max_exceeded: silent
 - id: '1791641680585'
   alias: Pool - Turn equipment off in winter mode
-  description: 'Turning the pool automations off puts the pool in winter mode: heat
-    pump and filter pump go off and stay off, as the other pool automations are gated
-    on the same boolean. The heat pump goes first so it never runs without water flow.
-    The cover lock is left alone; the deck stays open all winter against frost.'
+  description: 'Switching pool winter mode on puts the pool to sleep: heat pump and
+    filter pump go off and stay off, as the other pool automations are gated on the
+    same boolean. The heat pump goes first so it never runs without water flow. The
+    cover lock is left alone; the deck stays open all winter against frost.'
   triggers:
   - trigger: state
-    entity_id: input_boolean.enable_pool_automations
-    from: 'on'
-    to: 'off'
+    entity_id: input_boolean.pool_winter_mode
+    from: 'off'
+    to: 'on'
   conditions: []
   actions:
   - action: switch.turn_off
@@ -4493,3 +4206,247 @@
     target:
       entity_id: switch.pool_pomp_switch
   mode: single
+- id: '1794488195403'
+  alias: Lights - Turn off lights when it gets light
+  description: Turns off the downstairs lights once dark_enough has been off for 10
+    minutes, in the morning or after a dark spell during the day.
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.dark_enough
+    from: 'on'
+    to: 'off'
+    for:
+      minutes: 10
+  conditions:
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: sun.sun
+      attribute: rising
+      state: true
+    - condition: numeric_state
+      entity_id: sun.sun
+      attribute: elevation
+      above: 5
+  - condition: state
+    entity_id: input_boolean.enable_automatic_lights
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.guest_mode
+    state: 'off'
+  actions:
+  - action: script.lights_down_stairs_off
+    data: {}
+  mode: single
+- id: boris_away_notification
+  alias: Katten - Boris buiten huis gezien
+  description: Notify Rob and Steffi when Boris's AirTag puts him more than 200 m
+    from home. A template trigger fires on crossing that distance, so it also catches
+    him wandering further after first leaving the 75 m home zone; it re-arms once
+    he is back under 200 m.
+  triggers:
+  - trigger: template
+    value_template: '{{ distance(''device_tracker.findmy_boris'') | float(0) > 0.2
+      }}'
+  conditions: []
+  actions:
+  - action: notify.all_phones
+    data:
+      title: Boris
+      message: '{%- set e = ''device_tracker.findmy_boris'' -%}
+
+        {%- set d = distance(e) -%}
+
+        Boris is gezien {{ ''buiten huis'' if is_state(e, ''not_home'') else ''bij
+        '' ~ state_translated(e) }}{{ '', ongeveer '' ~ ((d * 1000) | round(-1) |
+        int) ~ '' m van huis'' if d is number else '''' }}.'
+      data:
+        tag: boris_away
+        url: /lovelace-bubble/0#katten
+  mode: single
+- id: robot_vacuum_problem
+  alias: Vacuum - Sjorsje probleem
+  description: Melding bij een fout van Sjorsje of het dock, of een watertank die
+    aandacht nodig heeft.
+  triggers:
+  - trigger: state
+    entity_id: sensor.robot_vacuum_error
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - none
+    - unavailable
+    - unknown
+    id: vacuum_error
+  - trigger: state
+    entity_id: sensor.robot_vacuum_dock_error
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - ok
+    - unavailable
+    - unknown
+    id: dock_error
+  - trigger: state
+    entity_id: binary_sensor.robot_vacuum_dock_dirty_water_box
+    from: 'off'
+    to: 'on'
+    id: dirty_water
+  - trigger: state
+    entity_id: binary_sensor.robot_vacuum_dock_clean_water_box
+    from: 'off'
+    to: 'on'
+    id: clean_water
+  - trigger: state
+    entity_id: binary_sensor.robot_vacuum_water_shortage
+    from: 'off'
+    to: 'on'
+    id: water_shortage
+  conditions: []
+  actions:
+  - variables:
+      reason: '{% set m = {''dirty_water'': ''vuilwatertank zit vol'', ''clean_water'':
+        ''schoonwatertank is leeg'', ''water_shortage'': ''watertekort''} %}{{ m.get(trigger.id,
+        state_translated(trigger.entity_id)) }}'
+  - action: notify.all_phones
+    data:
+      message: "\U0001F9F9 Sjorsje: {{ reason }}"
+      data:
+        persistent: true
+        tag: persistent
+  - action: persistent_notification.create
+    data:
+      notification_id: vacuum_sjorsje_problem
+      title: Sjorsje
+      message: "\U0001F9F9 Sjorsje: {{ reason }}"
+  mode: queued
+- id: windows_open_cold_outside
+  alias: Ramen - Open terwijl het koud is buiten
+  description: Waarschuwt wie thuis is als het buiten onder 12° is en er nog ramen
+    boven of het raam van Eva beneden open staan. Is niemand thuis, dan volgt de melding
+    bij thuiskomst.
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.temp
+    below: 12
+    for: 00:10:00
+    id: cold
+  - trigger: state
+    entity_id:
+    - binary_sensor.doors_and_windows_upstairs
+    - binary_sensor.window_evadownstairs_contact
+    to: 'on'
+    for: 00:45:00
+    id: open
+  - trigger: state
+    entity_id:
+    - person.rob
+    - person.steffi
+    to: home
+    for: 00:02:00
+    id: arrival
+  - trigger: time
+    at: 09:00:00
+    id: morning
+  conditions:
+  - condition: time
+    after: 09:00:00
+    before: '22:00:00'
+  - condition: numeric_state
+    entity_id: sensor.temp
+    below: 12
+  - condition: state
+    entity_id:
+    - binary_sensor.doors_and_windows_upstairs
+    - binary_sensor.window_evadownstairs_contact
+    match: any
+    state: 'on'
+    for: 00:45:00
+  - condition: state
+    entity_id:
+    - person.rob
+    - person.steffi
+    match: any
+    state: home
+  - condition: or
+    conditions:
+    - condition: trigger
+      id: arrival
+    - condition: template
+      value_template: "{{ this.attributes.last_triggered is none\n   or now() - this.attributes.last_triggered
+        > timedelta(hours=2) }}"
+  actions:
+  - variables:
+      phones:
+        person.rob: notify.mobile_app_iphone_rob
+        person.steffi: notify.mobile_app_iphone
+      recipients: "{% if trigger.id == 'arrival' %}\n  {{ [trigger.entity_id] }}\n{%
+        else %}\n  {{ phones.keys() | select('is_state', 'home') | list }}\n{% endif
+        %}"
+      open_items: "{{ expand('binary_sensor.doors_and_windows_upstairs', 'binary_sensor.window_evadownstairs_contact')\n
+        \  | selectattr('state', 'eq', 'on')\n   | selectattr('last_changed', 'lt',
+        now() - timedelta(minutes=45))\n   | map(attribute='name') | join(', ') }}"
+  - repeat:
+      for_each: '{{ recipients }}'
+      sequence:
+      - action: '{{ phones[repeat.item] }}'
+        data:
+          title: Ramen open, koud buiten
+          message: 'Het is buiten {{ states(''sensor.temp'') | float(0) | round(1)
+            }}° en dit staat nog open: {{ open_items }}.'
+          data:
+            tag: windows_open_cold
+  mode: single
+- id: pool_modbus_winter_stop
+  alias: Pool - Modbus stoppen in winterstand
+  description: 'The Fairland heat pump is powered off in winter, so polling waveshare_rs485
+    every 10 s only floods the log. Stop the hub while pool_winter_mode is on. There
+    is no per-hub restart: modbus.reload (also run by reload_all) brings every hub
+    back, so stop it again after a reload.'
+  triggers:
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: state
+    entity_id: input_boolean.pool_winter_mode
+    from:
+    - 'on'
+    - 'off'
+    to:
+    - 'on'
+    - 'off'
+    id: toggle
+  - trigger: event
+    event_type: call_service
+    event_data:
+      domain: modbus
+      service: reload
+    id: reload
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: input_boolean.pool_winter_mode
+        state: 'on'
+      sequence:
+      - if:
+        - condition: trigger
+          id: reload
+        then:
+        - delay:
+            seconds: 15
+      - action: modbus.stop
+        data:
+          hub: waveshare_rs485
+    - conditions:
+      - condition: trigger
+        id: toggle
+      - condition: state
+        entity_id: input_boolean.pool_winter_mode
+        state: 'off'
+      sequence:
+      - action: modbus.reload
+        data: {}
+  mode: queued

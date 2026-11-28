@@ -1,0 +1,18 @@
+substitutions:
+  name: connect-aux-2-17e398
+  friendly_name: HA Connect AUX-2 Schuur
+
+packages:
+  Nabu Casa.Home Assistant Connect AUX-2: "github://NabuCasa/aux-2/packages/aux-2.yaml@main"
+
+esphome:
+  name: ${name}
+  name_add_mac_suffix: false
+  friendly_name: ${friendly_name}
+
+api:
+  encryption:
+    key: !secret api_key_connect_aux_2
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password

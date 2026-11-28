@@ -1,0 +1,144 @@
+##########################################################################################
+# Pakketten & post: classified parcel lists for the #pakketten popup and status chip,
+# plus a yearly package counter. Source: the Parcel Aggregator buckets (DHL, PostNL,
+# Dragonfly/Amazon), already deduplicated per carrier and barcode.
+##########################################################################################
+
+template:
+  # Trigger-based so the classification runs once into `variables` and every attribute
+  # reads from it. The midnight trigger moves tomorrow's parcels into "vandaag".
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.huis_parcel_aggregator_incoming_parcels
+          - sensor.huis_parcel_aggregator_awaiting_pickup
+          - sensor.huis_parcel_aggregator_delivered_parcels
+      - trigger: time
+        at: "00:00:30"
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    variables:
+      pk: >-
+        {%- set days = ['ma','di','wo','do','vr','za','zo'] -%}
+        {%- set months = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'] -%}
+        {%- set nl = {'registered':'aangemeld','in_transit':'onderweg','out_for_delivery':'bezorger onderweg',
+                      'at_pickup_point':'bij afhaalpunt','delivered':'bezorgd','returning':'retour',
+                      'problem':'probleem','unknown':'onbekend'} -%}
+        {%- set inc = state_attr('sensor.huis_parcel_aggregator_incoming_parcels', 'parcels') or [] -%}
+        {%- set pck = state_attr('sensor.huis_parcel_aggregator_awaiting_pickup', 'parcels') or [] -%}
+        {%- set dlv = state_attr('sensor.huis_parcel_aggregator_delivered_parcels', 'parcels') or [] -%}
+        {%- set today = now().date() -%}
+        {%- set ns = namespace(vandaag=[], binnenkort=[], ophalen=[], bezorgd=[]) -%}
+        {%- for p in inc -%}
+          {#- as_datetime with a none default: an unparseable carrier string must not abort the render -#}
+          {%- set pf = as_datetime(p.planned_from, none) if p.planned_from else none -%}
+          {%- set pf = as_local(pf) if pf else none -%}
+          {%- set pt = as_datetime(p.planned_to, none) if p.planned_to else none -%}
+          {%- set pt = as_local(pt) if pt else none -%}
+          {%- set st = nl.get(p.status, p.status) -%}
+          {%- if pf and pt -%}
+            {%- set win = pf.strftime('%H:%M') ~ '–' ~ pt.strftime('%H:%M') -%}
+            {%- set win = win if pf.date() == today
+                  else days[pf.weekday()] ~ ' ' ~ pf.day ~ ' ' ~ months[pf.month - 1] ~ ' ' ~ win -%}
+            {%- set sub = [p.carrier, win] if p.status in ['registered', 'in_transit'] else [p.carrier, st, win] -%}
+          {%- else -%}
+            {%- set sub = [p.carrier, st] -%}
+          {%- endif -%}
+          {%- set item = {'carrier': p.carrier, 'title': p.sender or p.carrier, 'subtitle': sub | join(' · '),
+                          'url': p.url, 'status': p.status, 'sort': as_timestamp(pf, 9999999999)} -%}
+          {%- if p.status == 'out_for_delivery' or (pf is not none and pf.date() == today) -%}
+            {%- set ns.vandaag = ns.vandaag + [item] -%}
+          {%- else -%}
+            {%- set ns.binnenkort = ns.binnenkort + [item] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- for p in pck -%}
+          {%- set pp = p.pickup_point -%}
+          {%- set where = (pp.name if pp is mapping else pp) if pp else nl.get(p.status, p.status) -%}
+          {%- set ns.ophalen = ns.ophalen + [{'carrier': p.carrier, 'title': p.sender or p.carrier,
+                                              'subtitle': p.carrier ~ ' · ' ~ where, 'url': p.url,
+                                              'status': p.status}] -%}
+        {%- endfor -%}
+        {%- for p in dlv -%}
+          {%- set d = as_datetime(p.delivered_at, none) if p.delivered_at else none -%}
+          {%- set d = as_local(d) if d else none -%}
+          {%- set when = days[d.weekday()] ~ ' ' ~ d.day ~ ' ' ~ months[d.month - 1] ~ ' ' ~ d.strftime('%H:%M')
+                if d else 'bezorgd' -%}
+          {%- set ns.bezorgd = ns.bezorgd + [{'carrier': p.carrier, 'title': p.sender or p.carrier,
+                                              'subtitle': p.carrier ~ ' · ' ~ when, 'url': p.url,
+                                              'status': p.status, 'sort': as_timestamp(d, 0)}] -%}
+        {%- endfor -%}
+        {{ {'vandaag': ns.vandaag | sort(attribute='sort') | list,
+            'binnenkort': ns.binnenkort | sort(attribute='sort') | list,
+            'ophalen': ns.ophalen,
+            'bezorgd': ns.bezorgd | sort(attribute='sort', reverse=true) | list} }}
+    sensor:
+      - name: Pakketten status
+        unique_id: pakketten_status
+        icon: mdi:package-variant-closed
+        state: >-
+          {%- set v = pk.vandaag | count -%}
+          {%- set o = (pk.vandaag | count) + (pk.binnenkort | count) + (pk.ophalen | count) -%}
+          {{ (v ~ ' vandaag') if v > 0 else (o ~ ' onderweg') if o > 0 else 'Geen' }}
+        attributes:
+          vandaag_count: "{{ pk.vandaag | count }}"
+          onderweg_count: "{{ (pk.vandaag | count) + (pk.binnenkort | count) }}"
+          ophalen_count: "{{ pk.ophalen | count }}"
+          vandaag: "{{ pk.vandaag }}"
+          binnenkort: "{{ pk.binnenkort }}"
+          ophalen: "{{ pk.ophalen }}"
+          bezorgd: "{{ pk.bezorgd }}"
+
+  # Counts each delivered parcel once per year, keyed by carrier:barcode in `seen`. Reads
+  # the delivered bucket instead of the delivered event: carriers fire that event only for
+  # a transition seen while HA runs, so a delivery during a restart would be lost.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.huis_parcel_aggregator_delivered_parcels
+      - trigger: time
+        at: "00:00:05"
+      # Re-running is harmless (`seen` dedupes) and fills the sensor right after a reload.
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+    variables:
+      jaar: >-
+        {%- set year = now().year -%}
+        {%- set fresh = (state_attr('sensor.pakketten_dit_jaar', 'year') | int(0)) != year -%}
+        {%- set ns = namespace(
+              seen=[] if fresh else (state_attr('sensor.pakketten_dit_jaar', 'seen') or []),
+              car={} if fresh else dict(state_attr('sensor.pakketten_dit_jaar', 'by_carrier') or {}),
+              snd={} if fresh else dict(state_attr('sensor.pakketten_dit_jaar', 'by_sender') or {})) -%}
+        {%- for p in state_attr('sensor.huis_parcel_aggregator_delivered_parcels', 'parcels') or [] -%}
+          {%- set key = (p.get('carrier') or '?') ~ ':' ~ (p.get('barcode') or '?') -%}
+          {%- set d = as_datetime(p.get('delivered_at'), none) if p.get('delivered_at') else none -%}
+          {%- set d = as_local(d) if d else none -%}
+          {%- if p.get('barcode') and d and d.year == year and key not in ns.seen -%}
+            {%- set c = p.get('carrier') or 'Onbekend' -%}
+            {%- set s = p.get('sender') or c -%}
+            {%- set ns.seen = ns.seen + [key] -%}
+            {%- set ns.car = dict(ns.car, **{c: ns.car.get(c, 0) + 1}) -%}
+            {%- set ns.snd = dict(ns.snd, **{s: ns.snd.get(s, 0) + 1}) -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ {'year': year, 'seen': ns.seen, 'by_carrier': ns.car, 'by_sender': ns.snd} }}
+    sensor:
+      - name: Pakketten dit jaar
+        unique_id: pakketten_dit_jaar
+        icon: mdi:package-variant
+        unit_of_measurement: pakketten
+        state: "{{ jaar.seen | count }}"
+        attributes:
+          year: "{{ jaar.year }}"
+          seen: "{{ jaar.seen }}"
+          by_carrier: "{{ jaar.by_carrier }}"
+          by_sender: "{{ jaar.by_sender }}"
+          top_carrier: >-
+            {{ (jaar.by_carrier.items() | sort(attribute='1', reverse=true) | first)[0]
+               if jaar.by_carrier else none }}
+          top_sender: >-
+            {{ (jaar.by_sender.items() | sort(attribute='1', reverse=true) | first)[0]
+               if jaar.by_sender else none }}

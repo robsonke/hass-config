@@ -1,21 +1,8 @@
 - id: '1614892184464'
   name: Sleep well
   entities:
-    light.socket1_light_corner:
-      effect_list:
-      - blink
-      - breathe
-      - okay
-      - channel_change
-      - finish_effect
-      - stop_effect
-      supported_color_modes:
-      - brightness
-      color_mode: brightness
+    light.floor_lamp:
       brightness: 77
-      friendly_name: socket1_light_corner
-      supported_features: 44
-      assumed_state: false
       state: 'on'
     light.socket2_light_couch:
       effect_list:

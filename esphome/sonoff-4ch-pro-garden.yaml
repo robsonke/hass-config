@@ -164,27 +164,28 @@ switch:
   - platform: restart
     name: "Sonoff 4CH Irrigation Restart"
 
-  # the actual solenoid switches
+  # The actual solenoid switches. ALWAYS_OFF: after a crash or OTA the sprinkler controller has no timer
+  # for a restored valve, so it would run unbounded.
   - platform: gpio
     name: "Irrigation Zone Terras midden"
     pin: GPIO12
     id: irrigation_zone_terras_midden
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: ALWAYS_OFF
   - platform: gpio
     name: "Irrigation Zone Terras zijkant"
     pin: GPIO5
     id: irrigation_zone_terras_zijkant
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: ALWAYS_OFF
   - platform: gpio
     name: "Irrigation Zone Achter Rechts"
     pin: GPIO4
     id: irrigation_zone_achter_rechts
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: ALWAYS_OFF
   - platform: gpio
     name: "Irrigation Zone Achter links"
     pin: GPIO15
     id: irrigation_zone_achter_links
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: ALWAYS_OFF
 
 sensor:
   - platform: uptime

@@ -1,14 +1,3 @@
-light_button:
-  card:
-    type: tile
-    entity: '[[entity]]'
-    name: '[[title]]'
-    state_content:
-    - state
-    - brightness
-    features:
-      - type: "light-brightness"
-
 # Reusable Sonos popup body (custom:sonos-card). Pass ALL variables explicitly:
 # the installed decluttering-card ignores `default_variables`, so an omitted one
 # ships as a literal "[[name]]" string and breaks the card.
@@ -26,6 +15,7 @@ sonos_popup:
     predefinedGroups: '[[groups]]'
     topFavorites:
       - 'NPO Radio 2'
+      - 'Radio 10'
     player:
       # full-bleed album art forces a huge 1:1 square (~480px); keep it as a
       # compact thumbnail so the popup isn't oversized

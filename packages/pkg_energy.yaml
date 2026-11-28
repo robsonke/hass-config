@@ -106,14 +106,6 @@ powercalc:
       entities:
         - create_group: All Housekeeping Entities
           entities:
-            - entity_id: vacuum.sjorsje
-              fixed:
-                states_power:
-                  charging: 28
-                  docked: >
-                    {%- if is_state('vacuum.sjorsje', 'docked') and states('sensor.sjorsje_battery_level') | int(default=0) < 100 %} 28 {%- else %} 3.6 {%- endif %}
-                  paused: 0
-                  cleaning: 0
             # Fake power entities. The Quooker is measured by its IKEA plug now; do not re-add a fixed estimate here.
             # Mechanische ventilatie has no HA entity, so a flat 20 W stands in for a 10-40 W speed-dependent
             # draw. unique_id stays air_quality so the entity_id and its history survive the rename.
@@ -208,11 +200,6 @@ powercalc:
                 # 4 * 5.5W
                 min_power: 0.5
                 max_power: 22
-            - entity_id: light.socket1_light_corner
-              linear:
-                # 3 * 3.8W
-                min_power: 0.5
-                max_power: 11.4
             - entity_id: light.socket2_light_couch
               linear:
                 # 3 * 5W
@@ -334,35 +321,54 @@ utility_meter:
     source: sensor.energy_consumed_tariff_2
     cycle: yearly
 
-  shelly_plug_douche_verwarming_energy_daily:
-    source: sensor.shelly_plug_douche_verwarming_energy_usage
-    cycle: daily
-  shelly_plug_badkamer_verwarming_energy_daily:
-    source: sensor.shelly_plug_badkamer_verwarming_energy_usage
-    cycle: daily
-  eurom_alutherm_energy_daily:
-    source: sensor.eurom_alutherm_energy
-    cycle: daily
-
 template:
   - sensor:
+    # Vloerlamp totals for the Energy dashboard: three discovered powercalc bulbs as one device.
+    # Unavailable until all three report, so a missing bulb never shows as a drop in total_increasing.
+    - default_entity_id: sensor.floor_lamp_energy
+      unique_id: floor_lamp_energy
+      name: Vloerlamp energie
+      unit_of_measurement: kWh
+      device_class: energy
+      state_class: total_increasing
+      availability: >-
+        {{ ['sensor.ikea_light_vloerlamp_1_energy', 'sensor.ikea_light_vloerlamp_2_energy',
+            'sensor.ikea_light_vloerlamp_3_energy'] | map('states') | select('is_number') | list | count == 3 }}
+      state: >-
+        {{ ['sensor.ikea_light_vloerlamp_1_energy', 'sensor.ikea_light_vloerlamp_2_energy',
+            'sensor.ikea_light_vloerlamp_3_energy'] | map('states') | map('float', 0) | sum | round(4) }}
+    - default_entity_id: sensor.floor_lamp_power
+      unique_id: floor_lamp_power
+      name: Vloerlamp vermogen
+      unit_of_measurement: W
+      device_class: power
+      state_class: measurement
+      availability: >-
+        {{ ['sensor.ikea_light_vloerlamp_1_power', 'sensor.ikea_light_vloerlamp_2_power',
+            'sensor.ikea_light_vloerlamp_3_power'] | map('states') | select('is_number') | list | count == 3 }}
+      state: >-
+        {{ ['sensor.ikea_light_vloerlamp_1_power', 'sensor.ikea_light_vloerlamp_2_power',
+            'sensor.ikea_light_vloerlamp_3_power'] | map('states') | map('float', 0) | sum | round(2) }}
     - unique_id: daily_consumption_energy
       name: "Daily Consumption Energy"
       unit_of_measurement: kWh
       device_class: energy
       state_class: total_increasing
+      availability: "{{ has_value('sensor.daily_energy_offpeak') and has_value('sensor.daily_energy_peak') }}"
       state: "{{ states('sensor.daily_energy_offpeak')|float(0) + states('sensor.daily_energy_peak')|float(0) }}"
     - unique_id: monthly_consumption_energy
       name: "Monthly Consumption Energy"
       unit_of_measurement: kWh
       device_class: energy
       state_class: total_increasing
+      availability: "{{ has_value('sensor.monthly_energy_offpeak') and has_value('sensor.monthly_energy_peak') }}"
       state: "{{ states('sensor.monthly_energy_offpeak')|float(0) + states('sensor.monthly_energy_peak')|float(0) }}"
     - unique_id: yearly_consumption_energy
       name: "Yearly Consumption Energy"
       unit_of_measurement: kWh
       device_class: energy
       state_class: total_increasing
+      availability: "{{ has_value('sensor.yearly_energy_offpeak') and has_value('sensor.yearly_energy_peak') }}"
       state: "{{ states('sensor.yearly_energy_offpeak')|float(0) + states('sensor.yearly_energy_peak')|float(0) }}"
     # Grid import/export in kW, summed from the three phases. These exist because the aggregate
     # power_consumed/power_produced carry an ESPHome `delta: 1` filter on a kW sensor (slimmelezer-p1.yaml
@@ -394,6 +400,61 @@ template:
         {{ (['sensor.power_produced_phase_1', 'sensor.power_produced_phase_2',
              'sensor.power_produced_phase_3'] | map('states') | map('float', 0) | sum) | round(3) }}
 
+    # Signed grid power for the battery controller (Omnibattery): import positive, export negative, in W.
+    # Unavailable rather than 0 when the P1 drops out, so the controller and the P1 fail-safe see a gap.
+    - unique_id: grid_power_net
+      name: "Grid power net"
+      icon: mdi:transmission-tower
+      unit_of_measurement: W
+      device_class: power
+      state_class: measurement
+      availability: >
+        {{ has_value('sensor.grid_power_in') and has_value('sensor.grid_power_out') }}
+      state: >
+        {{ ((states('sensor.grid_power_in') | float(0) - states('sensor.grid_power_out') | float(0))
+            * 1000) | round(0) | int }}
+
+    # Signed per-phase grid current for Omnibattery's three-phase protection: import positive, export negative.
+    # The P1's own current_phase_* are unsigned whole amps that only update on change, so derive from power / voltage.
+    - unique_id: grid_current_net_l1
+      name: "Grid current net L1"
+      icon: mdi:current-ac
+      unit_of_measurement: A
+      device_class: current
+      state_class: measurement
+      availability: >
+        {{ ['sensor.power_consumed_phase_1', 'sensor.power_produced_phase_1', 'sensor.voltage_phase_1']
+           | select('has_value') | list | count == 3 and states('sensor.voltage_phase_1') | float(0) > 100 }}
+      state: >
+        {{ ((states('sensor.power_consumed_phase_1') | float(0) - states('sensor.power_produced_phase_1') | float(0))
+            * 1000 / states('sensor.voltage_phase_1') | float(230)) | round(2) }}
+
+    - unique_id: grid_current_net_l2
+      name: "Grid current net L2"
+      icon: mdi:current-ac
+      unit_of_measurement: A
+      device_class: current
+      state_class: measurement
+      availability: >
+        {{ ['sensor.power_consumed_phase_2', 'sensor.power_produced_phase_2', 'sensor.voltage_phase_2']
+           | select('has_value') | list | count == 3 and states('sensor.voltage_phase_2') | float(0) > 100 }}
+      state: >
+        {{ ((states('sensor.power_consumed_phase_2') | float(0) - states('sensor.power_produced_phase_2') | float(0))
+            * 1000 / states('sensor.voltage_phase_2') | float(230)) | round(2) }}
+
+    - unique_id: grid_current_net_l3
+      name: "Grid current net L3"
+      icon: mdi:current-ac
+      unit_of_measurement: A
+      device_class: current
+      state_class: measurement
+      availability: >
+        {{ ['sensor.power_consumed_phase_3', 'sensor.power_produced_phase_3', 'sensor.voltage_phase_3']
+           | select('has_value') | list | count == 3 and states('sensor.voltage_phase_3') | float(0) > 100 }}
+      state: >
+        {{ ((states('sensor.power_consumed_phase_3') | float(0) - states('sensor.power_produced_phase_3') | float(0))
+            * 1000 / states('sensor.voltage_phase_3') | float(230)) | round(2) }}
+
     - unique_id: net_power_consumption
       name: "Net Power Consumption"
       # Top-level key, not an `attributes:` entry - as an attribute it set nothing.
@@ -409,52 +470,58 @@ template:
       state: >
         {{ (states('sensor.grid_power_in') | float(0) - states('sensor.grid_power_out') | float(0)
             + states('sensor.solaredge_ac_power') | float(0) / 1000) | round(3) }}
-    # convert the uptime one to a real value
-    - unique_id: ha_uptime
-      name: 'HA uptime minutes'
-      icon: mdi:arrow-up-circle-outline
-      state: >
-        {{ (as_timestamp(now()) - as_timestamp(states('sensor.uptime'), 0)) / 60 }}
-
     - name: "Current Price Electricity"
       unique_id: current_price_electricity
       unit_of_measurement: "EUR/kWh"
       state_class: measurement
+      # Unavailable without a real spot price: a made-up fallback would feed cost sensors and the price level.
+      availability: >
+        {{ has_value('sensor.nordpool_kwh_nl_eur_3_10_021')
+           and is_number(state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average')) }}
       attributes:
         avg_price: >
-          {{ state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average') + (states('input_number.energy_markup') | float(0.1108)) }}
+          {{ state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average') | float(0) + (states('input_number.energy_markup') | float(0.1108)) }}
       state: >
-        {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(default=0.3) + (states('input_number.energy_markup') | float(0.1108)) }}
+        {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0) + (states('input_number.energy_markup') | float(0.1108)) }}
     # Export compensation minus the feed-in fee (input_number.solar_feed_in_cost, pkg_solaredge.yaml). Net metering
     # pays the all-in price until 2027-01-01; from then on export earns the bare spot price.
     - name: "Current Price Electricity Return"
       unique_id: current_price_electricity_return
       unit_of_measurement: "EUR/kWh"
+      availability: >
+        {{ has_value('sensor.nordpool_kwh_nl_eur_3_10_021')
+           and is_number(state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average')) }}
       attributes:
         avg_price: >
           {% set markup = 0 if now().year >= 2027 else states('input_number.energy_markup') | float(0.1108) %}
-          {{ state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average') + markup
+          {{ state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average') | float(0) + markup
              - states('input_number.solar_feed_in_cost') | float(0.0248) }}
       state: >
         {% set markup = 0 if now().year >= 2027 else states('input_number.energy_markup') | float(0.1108) %}
-        {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(default=0.3) + markup
+        {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0) + markup
            - states('input_number.solar_feed_in_cost') | float(0.0248) }}
 
     - name: "Electricity Cost Today"
       unique_id: electricity_cost_today
       unit_of_measurement: "EUR"
+      availability: >
+        {{ has_value('sensor.accumulated_cost_langeweide') and has_value('sensor.accumulated_reward_langeweide') }}
       state: >
-        {{ states('sensor.accumulated_cost_langeweide') | float - states('sensor.accumulated_reward_langeweide') | float }}
+        {{ states('sensor.accumulated_cost_langeweide') | float(0) - states('sensor.accumulated_reward_langeweide') | float(0) }}
 
     - name: "Energy Price Level"
       unique_id: energy_price_level
+      # avg_price > 0 guards the division; unavailable here fails the heating blueprint's price gate (heating off).
+      availability: >
+        {{ has_value('sensor.current_price_electricity')
+           and state_attr('sensor.current_price_electricity', 'avg_price') | float(0) > 0 }}
       attributes:
         percentage: >
-          {{ states('sensor.current_price_electricity') | float(default=0.3) / state_attr('sensor.current_price_electricity','avg_price') | float(default=0.3) * 100 }}
+          {{ states('sensor.current_price_electricity') | float(0) / state_attr('sensor.current_price_electricity','avg_price') | float(1) * 100 }}
       state: >
-        {% set percentage = states('sensor.current_price_electricity') | float(default=0.3) / state_attr('sensor.current_price_electricity','avg_price') | float(default=0.3) * 100 %}
+        {% set percentage = states('sensor.current_price_electricity') | float(0) / state_attr('sensor.current_price_electricity','avg_price') | float(1) * 100 %}
         {# In case it's less then 20 cents, we still consider it cheap #}
-        {% if states('sensor.current_price_electricity') | float(default=0.3) < 0.1 %}
+        {% if states('sensor.current_price_electricity') | float(0) < 0.1 %}
           {{ "very_cheap" }}
         {% elif percentage <= 60 %}
           {{ "very_cheap" }}
@@ -472,6 +539,8 @@ template:
     - name: Average price today
       unique_id: average_price_today
       icon: mdi:lightning-bolt
+      availability: >
+        {{ (state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'raw_today') or []) | count > 0 }}
       state: >-
         {{ ((state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'raw_today') | sum(attribute='value') / state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'raw_today') | count) + (states('input_number.energy_markup') | float(0.1108))) | round(2, 'floor') }}
     - name: Average price tomorrow
@@ -567,6 +636,9 @@ template:
         - sensor.infrarood_eva_power
         - sensor.keuken_ikea_plug_quooker_power
         - sensor.woonkamer_ikea_plug_television_power
+        - sensor.keuken_ikea_plug_cube_power
+        - sensor.kantoor_ikea_plug_roborock_power
+        - sensor.eetkamer_ikea_plug_extender_dining_power
       # Powercalc models, not measurements. Kept separate so their ~115 W overnight share of the subtraction
       # stays visible: model error lands in the residual and would otherwise read as a phantom mystery load.
       estimated:

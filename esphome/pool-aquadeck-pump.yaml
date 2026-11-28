@@ -96,5 +96,6 @@ cover:
       - switch.turn_on: pool_relay_cover_closed
     close_duration: '0:01:35'
     close_endstop: pool_deck_closed
+    # Deliberate: the deck controller treats any pulse while moving as stop (verified), so the close relay doubles as stop.
     stop_action:
       - switch.turn_on: pool_relay_cover_closed

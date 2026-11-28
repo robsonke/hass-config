@@ -60,9 +60,9 @@ template:
            and has_value('sensor.fairland_zwembad_wpu_temp_inlet') }}
       attributes:
         has_diff: >
-          {{ states('number.fairland_zwembad_wpu_target_temperature_heating') | int(default=0) - states('sensor.fairland_zwembad_wpu_temp_inlet') | int(default=0) > 0 }}
+          {{ (states('number.fairland_zwembad_wpu_target_temperature_heating') | float(0) - states('sensor.fairland_zwembad_wpu_temp_inlet') | float(0)) | round(1) > 0 }}
       state: >
-        {{ states('number.fairland_zwembad_wpu_target_temperature_heating') | int(default=0) - states('sensor.fairland_zwembad_wpu_temp_inlet') | int(default=0) }}
+        {{ (states('number.fairland_zwembad_wpu_target_temperature_heating') | float(0) - states('sensor.fairland_zwembad_wpu_temp_inlet') | float(0)) | round(1) }}
 
   - light:
     - unique_id: pool_light
@@ -150,11 +150,12 @@ template:
           data:
             temperature: "{{ value }}"
 
-# en/disable all automations for pool
 input_boolean:
-  enable_pool_automations:
-    name: Enable Pool Automations
-    icon: mdi:swim
+  # On = winter: every pool automation stops, same meaning as mower_ and irrigation_winter_mode.
+  # Without a stored state it starts off, which is summer, so switch it on before reloading automations.
+  pool_winter_mode:
+    name: Zwembad winterstand
+    icon: mdi:snowflake
 
 input_button:
   pool_light_program_next:

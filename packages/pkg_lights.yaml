@@ -1,3 +1,8 @@
+homeassistant:
+  customize:
+    light.floor_lamp:
+      friendly_name: Vloerlamp
+
 # Author: Rob Sonke
 # https://github.com/robsonke/hass-config
 
@@ -33,17 +38,51 @@ input_boolean:
     icon: mdi:motion-sensor
 
 template:
-  # One answer to "is it dark enough for the evening lights" for every dusk automation. The fallback chain
-  # (living room lux, garden lux, sun) lives in custom_templates/light_level.jinja.
   - binary_sensor:
+      # A dropped Zigbee lux sensor keeps its last value instead of going unavailable, and both report only on
+      # change. Silence above the dark threshold therefore means stuck; below it is just a dark evening (lamps
+      # read 10-12 lux). Longest silence seen while healthy: living ~30 s, garden ~40 min (Nov 2026).
+      - unique_id: light_sensor_living_stuck
+        default_entity_id: binary_sensor.light_sensor_living_stuck
+        name: Lichtsensor woonkamer vast
+        device_class: problem
+        state: >-
+          {%- set s = states.sensor.light_sensor_living_illuminance -%}
+          {{ s is not none and is_number(s.state) and s.state | float(0) >= 50
+             and (now() - s.last_reported).total_seconds() >= 1800 }}
+      - unique_id: light_sensor_garden_stuck
+        default_entity_id: binary_sensor.light_sensor_garden_stuck
+        name: Lichtsensor tuin vast
+        device_class: problem
+        state: >-
+          {%- set s = states.sensor.light_sensor_garden_illuminance -%}
+          {{ s is not none and is_number(s.state) and s.state | float(0) >= 120
+             and (now() - s.last_reported).total_seconds() >= 5400 }}
+
+      # One answer to "is it dark enough for the evening lights": living room lux, else garden lux, else the sun.
+      # Dark below the first threshold, light again only above the second: the lamps add ~10 lux to the living
+      # room sensor, which flipped a single threshold back (14 Nov 2026). Garden reads ~120/170 at living 50/70.
       - unique_id: dark_enough
         name: Dark enough
         icon: mdi:weather-night
         state: >-
-          {% from 'light_level.jinja' import is_dark %}{{ is_dark() }}
+          {%- set was = this.state == 'on' -%}
+          {%- if is_number(states('sensor.light_sensor_living_illuminance'))
+                 and is_state('binary_sensor.light_sensor_living_stuck', 'off') -%}
+            {{ states('sensor.light_sensor_living_illuminance') | float(0) < (70 if was else 50) }}
+          {%- elif is_number(states('sensor.light_sensor_garden_illuminance'))
+                 and is_state('binary_sensor.light_sensor_garden_stuck', 'off') -%}
+            {{ states('sensor.light_sensor_garden_illuminance') | float(0) < (170 if was else 120) }}
+          {%- else -%}
+            {{ state_attr('sun.sun', 'elevation') | float(90) < 5 }}
+          {%- endif -%}
         attributes:
           source: >-
-            {% from 'light_level.jinja' import dark_source %}{{ dark_source() }}
+            {%- if is_number(states('sensor.light_sensor_living_illuminance'))
+                   and is_state('binary_sensor.light_sensor_living_stuck', 'off') -%}living
+            {%- elif is_number(states('sensor.light_sensor_garden_illuminance'))
+                   and is_state('binary_sensor.light_sensor_garden_stuck', 'off') -%}garden
+            {%- else -%}sun{%- endif -%}
 
 light:
   - platform: group
@@ -51,13 +90,15 @@ light:
     unique_id: kerst_binnen
     entities:
       - light.socket4_light_spare2
+      - light.socket3_light_spare1
   - platform: group
     name: Kerst buiten
     unique_id: kerst_buiten
     entities:
       - light.shelly_plug_s_10_relay
-      #- light.shelly_plugs_gen3_1_switch
-      - light.socket3_light_spare1
+      # Matter plug exposed as a switch; switch_as_x helper wraps it as a light.
+      - light.shelly_plug_s_gen3_1
+      - light.garden_socket
 
   - platform: group
     name: Woonkamer
@@ -65,6 +106,15 @@ light:
     entities:
       - light.livingback_light
       - light.livingfront_light
+  # The three Matter bulbs in the corner floor lamp; replaces the old Zigbee plug socket1_light_corner.
+  # Named in English so the entity_id is light.floor_lamp; customize above gives it the Dutch name.
+  - platform: group
+    name: Floor lamp
+    unique_id: floor_lamp
+    entities:
+      - light.woonkamer_ikea_light_vloerlamp_1
+      - light.woonkamer_ikea_light_vloerlamp_2
+      - light.woonkamer_ikea_light_vloerlamp_3
   - platform: group
     name: Keuken
     unique_id: keuken
@@ -79,7 +129,7 @@ light:
       - light.livingback_light
       - light.livingfront_light
       - light.socket2_light_couch
-      - light.socket1_light_corner
+      - light.floor_lamp
       - light.ledstrip_tv
       - light.toilet_downstairs_light
       - light.dining_light
@@ -160,7 +210,7 @@ light:
     entities:
       - light.livingfront_light
       - light.socket2_light_couch
-      - light.socket1_light_corner
+      - light.floor_lamp
       - light.ledstrip_tv
       - light.dining_light
       - light.eva_corridor_light
@@ -173,7 +223,7 @@ light:
     unique_id: lights_downstairs_away
     entities:
       - light.socket2_light_couch
-      - light.socket1_light_corner
+      - light.floor_lamp
       - light.ledstrip_tv
       - light.dining_light
       - light.ledstrip_book

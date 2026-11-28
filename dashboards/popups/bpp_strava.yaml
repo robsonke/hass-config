@@ -12,12 +12,13 @@ hash: '#sport'
 auto_close: 60000
 name: Sport
 icon: mdi:run-fast
-# header = kilometers this week (utility_meter, resets Monday) + latest activity
+# header = kilometers this week (utility_meter, resets Monday) + strength sessions this week + latest activity
 entity: sensor.strava_run_week
 state_content: >-
   {%- set w = states('sensor.strava_run_week') | float(-1) -%}
   {%- set a = states('sensor.strava_rob_sonke_run') -%}
-  {{ ('—' if w < 0 else '%.1f' | format(w)) ~ ' km deze week' ~ ((' · ' ~ a) if a not in ['unknown','unavailable',''] else '') }}
+  {%- set k = states('sensor.strava_workout_week') | int(0) -%}
+  {{ ('—' if w < 0 else '%.1f' | format(w)) ~ ' km deze week' ~ ((' · ' ~ k ~ 'x kracht') if k > 0 else '') ~ ((' · ' ~ a) if a not in ['unknown','unavailable',''] else '') }}
 styles: |
   .bubble-button-background { opacity: 1 !important; background-color: rgba(252,82,0,0.14) !important; }
   .bubble-icon-container { background-color: rgba(252,82,0,0.22) !important; }
@@ -272,6 +273,107 @@ cards:
     entities:
       - entity: sensor.strava_rob_sonke_stats_all_run_distance
         name: Hardlopen
+
+  # ── kracht & core ─────────────────────────────────────────────────
+  # Hevy sessions arrive as sport_type Workout with no heart rate or calories, so only name, time and counts show.
+  - type: custom:bubble-card
+    card_type: separator
+    name: Kracht & core
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.strava_rob_sonke_workout
+        name: Laatste sessie
+        icon: mdi:weight-lifter
+        card_layout: large
+        tap_action: { action: more-info }
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: rgba(127,119,221,0.14) !important; }
+          .bubble-state {
+            font-size: 13px !important; font-weight: 500;
+          }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.strava_rob_sonke_workout_moving_time
+        name: Duur
+        icon: mdi:timer-outline
+        card_layout: large
+        tap_action: { action: more-info }
+        state_content: >-
+          {%- set m = states('sensor.strava_rob_sonke_workout_moving_time') | int(-1) -%}
+          {%- set d = as_datetime(states('sensor.strava_rob_sonke_workout_date'), none) -%}
+          {%- set days = ['ma','di','wo','do','vr','za','zo'] -%}
+          {%- set months = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'] -%}
+          {{ ('—' if m < 0 else (m // 60) ~ ' min') ~ ((' · ' ~ days[d.weekday()] ~ ' ' ~ d.day ~ ' ' ~ months[d.month - 1]) if d else '') }}
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: rgba(255,255,255,0.05) !important; }
+          .bubble-state {
+            font-size: 13px !important; font-weight: 500;
+          }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.strava_workout_week
+        name: Deze week
+        icon: mdi:calendar-week
+        card_layout: large
+        tap_action: { action: more-info }
+        state_content: >-
+          {%- set nv = states('sensor.strava_workout_week') | int(-1) -%}
+          {%- set mv = states('sensor.strava_workout_minutes_week') | int(-1) -%}
+          {%- set pv = state_attr('sensor.strava_workout_week','last_period') | int(-1) -%}
+          {{ ('—' if nv < 0 else nv ~ 'x') ~ ('' if mv < 0 else ' · ' ~ mv ~ ' min') ~ ('' if pv < 0 else ' · vorige ' ~ pv ~ 'x') }}
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: rgba(127,119,221,0.16) !important; }
+          .bubble-state {
+            font-size: 13px !important; font-weight: 500;
+          }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.strava_workout_month
+        name: Deze maand
+        icon: mdi:calendar-today
+        card_layout: large
+        tap_action: { action: more-info }
+        state_content: >-
+          {%- set nv = states('sensor.strava_workout_month') | int(-1) -%}
+          {%- set pv = state_attr('sensor.strava_workout_month','last_period') | int(-1) -%}
+          {{ ('—' if nv < 0 else nv ~ 'x') ~ ('' if pv < 0 else ' · vorige ' ~ pv ~ 'x') }}
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: rgba(255,255,255,0.05) !important; }
+          .bubble-state {
+            font-size: 13px !important; font-weight: 500;
+          }
+  # Target is two sessions a week (Sessie A + B); a personal goal, not data.
+  - type: custom:bar-card
+    width: 60%
+    height: 2em
+    decimal: 0
+    unit_of_measurement: x
+    positions: { icon: outside, indicator: 'off', name: outside }
+    entity_row: true
+    entities:
+      - entity: sensor.strava_workout_week
+        name: Deze week
+        icon: mdi:weight-lifter
+        max: 2
+  # Same long-term-statistics trick as the km graph; bars start from the week this counter was created.
+  - type: statistics-graph
+    title: Sessies per week
+    chart_type: bar
+    period: week
+    days_to_show: 365
+    stat_types:
+      - change
+    entities:
+      - entity: sensor.strava_workout_count_total
+        name: Kracht & core
 
   # ── materiaal ─────────────────────────────────────────────────────
   # Mileage per pair of shoes — handy to see when a pair is worn out (Brooks rates ~800 km).

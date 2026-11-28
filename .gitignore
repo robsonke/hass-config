@@ -33,9 +33,7 @@ frigate.yml
 rtsp-simple-server.yml
 known_devices.yaml
 google_calendars.yaml
-home-assistant.log
-home-assistant.log.1
-home-assistant.log.fault
+home-assistant.log*
 daikin_data.json
 daikin_puredata.json
 icloud3*.log*

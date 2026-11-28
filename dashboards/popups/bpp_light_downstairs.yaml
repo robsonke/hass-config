@@ -15,13 +15,20 @@ icon: mdi:lightbulb-group
 # header summary counts the lights shown below (warm = something on, dim = everything off)
 entity: light.kitchen_light
 state_content: >-
-  {%- set m = expand(['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.socket1_light_corner','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light']) -%}
+  {%- set m = expand(['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.floor_lamp','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light']) -%}
   {%- set o = m | selectattr('state','eq','on') | list | count -%}
   {{ 'Alles uit' if o == 0 else o ~ ' aan · ' ~ (m | count - o) ~ ' uit' }}
 styles: |
-  .bubble-button-background { opacity: 1 !important; background-color: ${['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.socket1_light_corner','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light'].some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.13)' : 'rgba(255,255,255,0.04)'} !important; }
-  .bubble-icon-container { background-color: ${['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.socket1_light_corner','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light'].some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
-  .bubble-state { font-size: 14px !important; font-weight: 500; color: ${['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.socket1_light_corner','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light'].some(e => hass.states[e]?.state === 'on') ? '#f0cf8f' : '#9b9aac'} !important; }
+  /* Bubble Card fills a light without colour (dimmers, plugs) or a near-white one with this variable.
+     Set to the 2202 K Hue colour so every warm-white light reads the same; real colours are untouched. */
+  :host, .bubble-pop-up, .bubble-pop-up-container { --bubble-light-white-color: rgb(255, 146, 39); }
+  .bubble-button-background { opacity: 1 !important; background-color: ${['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.floor_lamp','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light'].some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.13)' : 'rgba(255,255,255,0.04)'} !important; }
+  .bubble-icon-container { background-color: ${['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.floor_lamp','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light'].some(e => hass.states[e]?.state === 'on') ? 'rgba(240,195,95,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
+  .bubble-state { font-size: 14px !important; font-weight: 500; color: ${['light.kitchen_light','light.kitchencabin_light','light.kitchendesk_light','light.livingback_light','light.livingfront_light','light.socket2_light_couch','light.floor_lamp','light.ledstrip_tv','light.dining_light','light.diningtable_light','light.ledstrip_book','light.office_light','light.ledstrip_office','light.eva_corridor_light','light.dimmer_eva_bedroom','light.dimmer_eva_bathroom','light.dimmer_hall','light.toilet_downstairs_light'].some(e => hass.states[e]?.state === 'on') ? '#f0cf8f' : '#9b9aac'} !important; }
+# Bubble Card resolves the slider fill to a fixed RGB against the page root, so the pop-up variable above
+# cannot reach it. Lights without a real colour get the darkened 2202 K Hue fill, like the Hue tiles.
+x-warm-fill: &warm_fill |
+    .bubble-range-fill.slider-use-light-color { ${['hs','xy','rgb','rgbw','rgbww'].includes(hass.states[entity]?.attributes?.color_mode) ? '' : 'background-color: rgb(214, 123, 33) !important;'} }
 cards:
   - type: custom:bubble-card
     card_type: separator
@@ -35,6 +42,8 @@ cards:
         button_type: slider
         entity: light.kitchen_light
         name: Keuken
+        icon: mdi:chef-hat
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -45,6 +54,8 @@ cards:
         button_type: slider
         entity: light.kitchencabin_light
         name: Keukenkast
+        icon: mdi:cupboard
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -55,6 +66,8 @@ cards:
         button_type: slider
         entity: light.kitchendesk_light
         name: Kookeiland
+        icon: mdi:stove
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -72,6 +85,8 @@ cards:
         button_type: slider
         entity: light.livingback_light
         name: Achter
+        icon: mdi:door-sliding
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -82,6 +97,8 @@ cards:
         button_type: slider
         entity: light.livingfront_light
         name: Voor
+        icon: mdi:window-closed-variant
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -92,6 +109,8 @@ cards:
         button_type: slider
         entity: light.socket2_light_couch
         name: Bank
+        icon: mdi:sofa
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -100,8 +119,10 @@ cards:
       - type: custom:bubble-card
         card_type: button
         button_type: slider
-        entity: light.socket1_light_corner
-        name: Hoeklamp
+        entity: light.floor_lamp
+        name: Vloerlamp
+        icon: mdi:floor-lamp-torchiere-variant
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -112,6 +133,8 @@ cards:
         button_type: slider
         entity: light.ledstrip_tv
         name: Ledstrip
+        icon: mdi:television
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -133,6 +156,8 @@ cards:
         button_type: slider
         entity: light.dining_light
         name: Eetkamer
+        icon: mdi:silverware-fork-knife
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -143,6 +168,8 @@ cards:
         button_type: slider
         entity: light.diningtable_light
         name: Eettafel
+        icon: mdi:table-chair
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -153,6 +180,8 @@ cards:
         button_type: slider
         entity: light.ledstrip_book
         name: Boekenkast
+        icon: mdi:bookshelf
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -174,6 +203,8 @@ cards:
         button_type: slider
         entity: light.office_light
         name: Kantoor
+        icon: mdi:laptop
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -184,6 +215,8 @@ cards:
         button_type: slider
         entity: light.ledstrip_office
         name: Bureau
+        icon: mdi:desk
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -205,6 +238,8 @@ cards:
         button_type: slider
         entity: light.dimmer_eva_bedroom
         name: Slaapkamer
+        icon: mdi:bed
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -215,6 +250,8 @@ cards:
         button_type: slider
         entity: light.dimmer_eva_bathroom
         name: Badkamer
+        icon: mdi:shower-head
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -225,6 +262,8 @@ cards:
         button_type: slider
         entity: light.eva_corridor_light
         name: Gang
+        icon: mdi:walk
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -242,6 +281,8 @@ cards:
         button_type: slider
         entity: light.dimmer_hall
         name: Hal
+        icon: mdi:coat-rack
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
@@ -252,11 +293,39 @@ cards:
         button_type: slider
         entity: light.toilet_downstairs_light
         name: Toilet
+        icon: mdi:toilet
+        styles: *warm_fill
         card_layout: large
         slider_live_update: true
         tap_action: { action: toggle }
         double_tap_action: { action: more-info }
         hold_action: { action: more-info }
+  # Only in season: the Christmas sockets are unplugged the rest of the year (input_boolean.kerstverlichting).
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: input_boolean.kerstverlichting
+        state: 'on'
+    card:
+      type: vertical-stack
+      cards:
+        - type: custom:bubble-card
+          card_type: separator
+          name: Kerst
+        - type: custom:bubble-card
+          card_type: button
+          button_type: state
+          entity: light.kerst_binnen
+          name: Kerstverlichting
+          icon: mdi:pine-tree
+          card_layout: large
+          tap_action: { action: toggle }
+          hold_action: { action: more-info }
+          state_content: "{{ 'aan' if is_state('light.kerst_binnen','on') else 'uit' }}"
+          styles: |
+            .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(240,195,95,0.14)' : 'rgba(255,255,255,0.04)'} !important; }
+            .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(240,195,95,0.20)' : 'rgba(255,255,255,0.07)'} !important; }
+            .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#f0cf8f' : '#8f8e9e'} !important; }
   # ── tijdlijn: "Automatisch aan" is the input_boolean the darkness automations set/clear —
   # it marks only automatic stretches, not a manual switch-on (that only shows on "Alle
   # lampen"). Lux line is the trigger sensor (< 30); history is capped by purge_keep_days (10).

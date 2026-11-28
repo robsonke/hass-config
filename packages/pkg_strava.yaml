@@ -5,16 +5,20 @@
 # re-baselining to 0 each time; sensor.strava_run_total is a trigger-based mirror that never goes unavailable.
 
 utility_meter:
+  # Every meter carries a unique_id equal to its key: the name still derives the same entity_id, and the registry
+  # entry allows display precision and renames from the UI.
   # Both meters accumulate deltas of the all-time total; `last_period` holds the previous
   # period's total for free, shown next to the current one in the pop-up.
   # `strava_run_month` is a CALENDAR month (resets on the 1st) — NOT the pop-up's "4 weken"
   # tile, which is Strava's own rolling four-week `recent` window; both are shown deliberately.
   strava_run_week:
     name: Strava run week
+    unique_id: strava_run_week
     source: sensor.strava_run_total
     cycle: weekly
   strava_run_month:
     name: Strava run month
+    unique_id: strava_run_month
     source: sensor.strava_run_total
     cycle: monthly
   # Steffi has her own ha_strava account entry (strava_steffi_berks_*). Her
@@ -23,12 +27,47 @@ utility_meter:
   # the accumulated totals, which would then need calibrating all over again.
   strava_run_week_steffi:
     name: Strava run week Steffi
+    unique_id: strava_run_week_steffi
     source: sensor.strava_run_total_steffi
     cycle: weekly
   strava_run_month_steffi:
     name: Strava run month Steffi
+    unique_id: strava_run_month_steffi
     source: sensor.strava_run_total_steffi
     cycle: monthly
+
+  # Strength/core sessions (Hevy uploads them as sport_type Workout). Strava's stats API has no workout totals,
+  # so these count the session-counter and minutes mirrors below.
+  strava_workout_week:
+    name: Strava workout week
+    unique_id: strava_workout_week
+    source: sensor.strava_workout_count_total
+    cycle: weekly
+  strava_workout_month:
+    name: Strava workout month
+    unique_id: strava_workout_month
+    source: sensor.strava_workout_count_total
+    cycle: monthly
+  strava_workout_minutes_week:
+    name: Strava workout minutes week
+    unique_id: strava_workout_minutes_week
+    source: sensor.strava_workout_minutes_total
+    cycle: weekly
+  strava_workout_week_steffi:
+    name: Strava workout week Steffi
+    unique_id: strava_workout_week_steffi
+    source: sensor.strava_workout_count_total_steffi
+    cycle: weekly
+  strava_workout_month_steffi:
+    name: Strava workout month Steffi
+    unique_id: strava_workout_month_steffi
+    source: sensor.strava_workout_count_total_steffi
+    cycle: monthly
+  strava_workout_minutes_week_steffi:
+    name: Strava workout minutes week Steffi
+    unique_id: strava_workout_minutes_week_steffi
+    source: sensor.strava_workout_minutes_total_steffi
+    cycle: weekly
 
 template:
   # Blip-proof mirror of ha_strava's all-time run total (see note above); `homeassistant: start` is NOT decoration — a
@@ -75,6 +114,86 @@ template:
         state_class: total
         unit_of_measurement: km
         state: "{{ states('sensor.strava_steffi_berks_stats_all_run_distance') | float(0) }}"
+
+  # Workout counters: +1 session and + its minutes each time the latest Workout's activity_id changes. The ID is
+  # kept as an attribute because ha_strava's unavailable blip drops the attribute and then restores the same ID —
+  # without the comparison every refresh would count again. `for` lets moving_time catch up with the new activity.
+  # `init` only seeds 0 on the very first start, so the utility_meter gets a real zero baseline (see note above).
+  - trigger:
+      - trigger: state
+        entity_id: sensor.strava_rob_sonke_workout
+        attribute: activity_id
+        for: "00:00:15"
+        id: new
+      - trigger: homeassistant
+        event: start
+        id: init
+    condition:
+      - condition: template
+        value_template: >
+          {%- set own = 'sensor.strava_workout_count_total' -%}
+          {%- if trigger.id == 'init' -%}
+            {{ not has_value(own) and has_value('sensor.strava_rob_sonke_workout') }}
+          {%- else -%}
+            {%- set t = trigger.to_state.attributes.get('activity_id') if trigger.to_state else none -%}
+            {{ t is not none and t | string != state_attr(own, 'last_activity_id') | string }}
+          {%- endif -%}
+    sensor:
+      - unique_id: strava_workout_count_total
+        name: Strava Workout Count Total
+        icon: mdi:weight-lifter
+        state_class: total_increasing
+        unit_of_measurement: x
+        state: "{{ 0 if trigger.id == 'init' else this.state | int(0) + 1 }}"
+        attributes:
+          last_activity_id: "{{ state_attr('sensor.strava_rob_sonke_workout', 'activity_id') }}"
+      - unique_id: strava_workout_minutes_total
+        name: Strava Workout Minutes Total
+        icon: mdi:timer-outline
+        state_class: total_increasing
+        unit_of_measurement: min
+        state: >
+          {{ 0 if trigger.id == 'init' else
+             (this.state | float(0) + states('sensor.strava_rob_sonke_workout_moving_time') | float(0) / 60)
+             | round(0) | int }}
+
+  - trigger:
+      - trigger: state
+        entity_id: sensor.strava_steffi_berks_workout
+        attribute: activity_id
+        for: "00:00:15"
+        id: new
+      - trigger: homeassistant
+        event: start
+        id: init
+    condition:
+      - condition: template
+        value_template: >
+          {%- set own = 'sensor.strava_workout_count_total_steffi' -%}
+          {%- if trigger.id == 'init' -%}
+            {{ not has_value(own) and has_value('sensor.strava_steffi_berks_workout') }}
+          {%- else -%}
+            {%- set t = trigger.to_state.attributes.get('activity_id') if trigger.to_state else none -%}
+            {{ t is not none and t | string != state_attr(own, 'last_activity_id') | string }}
+          {%- endif -%}
+    sensor:
+      - unique_id: strava_workout_count_total_steffi
+        name: Strava Workout Count Total Steffi
+        icon: mdi:weight-lifter
+        state_class: total_increasing
+        unit_of_measurement: x
+        state: "{{ 0 if trigger.id == 'init' else this.state | int(0) + 1 }}"
+        attributes:
+          last_activity_id: "{{ state_attr('sensor.strava_steffi_berks_workout', 'activity_id') }}"
+      - unique_id: strava_workout_minutes_total_steffi
+        name: Strava Workout Minutes Total Steffi
+        icon: mdi:timer-outline
+        state_class: total_increasing
+        unit_of_measurement: min
+        state: >
+          {{ 0 if trigger.id == 'init' else
+             (this.state | float(0) + states('sensor.strava_steffi_berks_workout_moving_time') | float(0) / 60)
+             | round(0) | int }}
 
   - sensor:
     # Strava gives pace as a decimal (5.914 min/km); runners read 5:55 /km.

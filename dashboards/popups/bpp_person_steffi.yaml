@@ -108,6 +108,8 @@ cards:
     hours_to_show: 12
     entities:
       - person.steffi
+    # The popup grid gives a map 4 rows (248px) by default; 22em is 308px and spilled over the next card.
+    grid_options: { rows: 5 }
     uix:
       style:
         .: "#root {\n  height: 22em;\n  padding-bottom: 0 !important;\n}\nha-icon-button {\n  color: var(--primary-color);\n  zoom: 140%;\n  margin-left: -0.2em;\n}\nha-card {\n  border-radius: 22px;\n  transition: none;\n  height: 22em !important;\n}\n"

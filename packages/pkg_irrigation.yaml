@@ -29,9 +29,13 @@ input_datetime:
     has_date: false
     has_time: true
     icon: mdi:clock-outline
-    initial: 04:00
 
 input_boolean:
   irrigation_plan_enable:
     name: Irrigatie Actief
     icon: mdi:play-box-lock-open
+  # Dashboard-only, like mower_winter_mode: dims the Beregening tile. It does not stop the plan;
+  # irrigation_plan_enable does that.
+  irrigation_winter_mode:
+    name: Beregening winterstand
+    icon: mdi:snowflake

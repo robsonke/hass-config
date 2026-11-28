@@ -1,0 +1,70 @@
+# Cabin node for the home battery: temperature feeds the fire, frost and heat alerts in HA.
+# M5Stack Atom Lite with an ENV III on the Grove port (yellow G26 = SDA, white G32 = SCL).
+substitutions:
+  devicename: "battery-cabin"
+  device_description: "Batterijhok"
+  ip: !secret battery_cabin_ip
+
+esphome:
+  name: ${devicename}
+  friendly_name: ${device_description}
+
+esp32:
+  board: m5stack-atom
+  framework:
+    type: esp-idf
+
+packages:
+  common: !include .common.yaml
+
+i2c:
+  sda: GPIO26
+  scl: GPIO32
+  scan: true
+
+# 5 s, not the 60 s default: HA derives the rate of rise from these samples to catch a fire within a minute.
+sensor:
+  - platform: sht3xd
+    address: 0x44
+    update_interval: 5s
+    temperature:
+      name: "Temperatuur"
+      id: cabin_temperature
+    humidity:
+      name: "Luchtvochtigheid"
+
+  - platform: qmp6988
+    address: 0x70
+    update_interval: 60s
+    temperature:
+      name: "Temperatuur QMP"
+      disabled_by_default: true
+    pressure:
+      name: "Luchtdruk"
+
+  - platform: wifi_signal
+    name: "WiFi signaal"
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+    entity_category: diagnostic
+
+# The front button doubles as a locate check on the bench: press it and the state flips in HA.
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO39
+      inverted: true
+    name: "Knop"
+    entity_category: diagnostic
+
+button:
+  - platform: safe_mode
+    name: "Safe Mode Boot"
+    entity_category: diagnostic
+  - platform: restart
+    name: "Herstart"
+    entity_category: diagnostic

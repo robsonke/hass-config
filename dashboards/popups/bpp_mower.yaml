@@ -25,7 +25,9 @@ state_content: >-
   {%- set m = {'mowing':'Maait','docked':'Gedockt','returning':'Naar dock','paused':'Gepauzeerd','error':'Fout','idle':'Idle','unavailable':'Offline'} -%}
   {%- set z = states('sensor.navimow_i108_zone') -%}
   {%- set b = states('sensor.navimow_i108_battery') | float(-99999) -%}
+  {%- if is_state('input_boolean.mower_winter_mode', 'on') -%}Winterstalling{%- else -%}
   {{ m.get(st, st) ~ ((' · zone ' ~ z) if (st == 'mowing' and z not in ['unknown','unavailable','']) else '') ~ ((' · ' ~ (b | round | int) ~ '%') if b != -99999 else '') }}
+  {%- endif -%}
 cards:
   # ── kaart (hero) ──────────────────────────────────────────────────
   - type: custom:navimow-map-card
@@ -114,6 +116,20 @@ cards:
         card_layout: large
         tap_action: { action: perform-action, perform_action: lawn_mower.dock, target: { entity_id: lawn_mower.navimow_i108 } }
         hold_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: input_boolean.mower_winter_mode
+        name: Winterstalling
+        icon: mdi:snowflake
+        card_layout: large
+        tap_action: { action: toggle }
+        hold_action: { action: more-info }
+        state_content: "{{ 'aan' if is_state('input_boolean.mower_winter_mode','on') else 'uit' }}"
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: ${state === 'on' ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
+          .bubble-icon-container { background-color: ${state === 'on' ? 'rgba(55,138,221,0.22)' : 'rgba(255,255,255,0.07)'} !important; }
+          .bubble-state { font-size: 12.5px !important; color: ${state === 'on' ? '#82bbf0' : '#8f8e9e'} !important; }
   # ── verloop ───────────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator

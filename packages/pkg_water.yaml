@@ -8,12 +8,6 @@ counter:
     step: 1
 
 utility_meter:
-  water_quarterly:
-    source: sensor.water_meter_total_m3
-    cycle: quarter-hourly
-  water_hourly:
-    source: sensor.water_meter_total_m3
-    cycle: hourly
   water_daily:
     source: sensor.water_meter_total_m3
     cycle: daily

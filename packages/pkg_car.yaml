@@ -1,3 +1,9 @@
+
+homeassistant: 
+  customize: 
+    device_tracker.ix3_50_xdrive_location:
+      entity_picture: /local/images/bmwix3_icon.jpg
+
 # Car (BMW iX3 50 xDrive) helpers.
 template:
   - sensor:

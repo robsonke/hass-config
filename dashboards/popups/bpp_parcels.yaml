@@ -1,0 +1,124 @@
+# Bubble Card native pop-up (hash #pakketten) — pakketten & post.
+type: custom:bubble-card
+card_type: pop-up
+buttons_position: left
+popup_mode: centered
+full_width_on_mobile: true
+width_desktop: 680px
+hash: '#pakketten'
+auto_close: 60000
+name: Pakketten & post
+icon: mdi:package-variant-closed
+# The sensor state already holds the Dutch summary ("1 vandaag", "2 onderweg", "Geen").
+entity: sensor.pakketten_status
+show_state: true
+styles: |
+  .bubble-button-background { opacity: 1 !important; background-color: rgba(224,138,44,0.14) !important; }
+  .bubble-icon-container { background-color: rgba(224,138,44,0.22) !important; }
+  .bubble-state { font-size: 14px !important; font-weight: 500; color: #f0b678 !important; }
+cards:
+  # One template emits every section, separators included, so an empty section loses its header.
+  # state_content wraps the subtitle as a Jinja string literal: plain text there is read as
+  # attribute names and falls back to the entity state.
+  - type: custom:auto-entities
+    card:
+      type: vertical-stack
+    card_param: cards
+    show_empty: false
+    filter:
+      template: >-
+        {%- set colours = {'DHL': '#FFCC00', 'PostNL': '#FF6600', 'Dragonfly': '#232F3E', 'Amazon': '#232F3E'} -%}
+        {%- set ink = {'DHL': '#1a1a1a'} -%}
+        {%- set icons = {'out_for_delivery': 'mdi:truck-delivery', 'delivered': 'mdi:check',
+                         'at_pickup_point': 'mdi:store'} -%}
+        {%- set sections = [('vandaag', 'Vandaag', 'mdi:truck-fast'),
+                            ('binnenkort', 'Binnenkort', 'mdi:calendar-clock'),
+                            ('ophalen', 'Ophalen', 'mdi:store-marker'),
+                            ('bezorgd', 'Bezorgd', 'mdi:package-variant-closed-check')] -%}
+        {%- set ns = namespace(cards=[]) -%}
+        {%- for key, label, icon in sections -%}
+          {%- set items = state_attr('sensor.pakketten_status', key) or [] -%}
+          {%- if items -%}
+            {%- set ns.cards = ns.cards + [{'type': 'custom:bubble-card', 'card_type': 'separator',
+                                            'name': label, 'icon': icon, 'entity': 'sensor.pakketten_status'}] -%}
+            {%- for p in items -%}
+              {%- set act = {'action': 'url', 'url_path': p.url} if p.url else {'action': 'none'} -%}
+              {%- set ns.cards = ns.cards + [{
+                    'type': 'custom:bubble-card', 'card_type': 'button', 'button_type': 'state',
+                    'entity': 'sensor.pakketten_status', 'name': p.title,
+                    'state_content': '{{ ' ~ (p.subtitle | tojson) ~ ' }}',
+                    'icon': icons.get(p.status, 'mdi:package-variant-closed'),
+                    'tap_action': act, 'button_action': {'tap_action': act},
+                    'styles': '.bubble-icon-container { background: ' ~ colours.get(p.carrier, '#7a7a7a')
+                              ~ ' !important; } .bubble-icon { color: ' ~ ink.get(p.carrier, '#ffffff')
+                              ~ ' !important; }'
+                              ~ (' .bubble-button-card-container { opacity: 0.7; }' if key == 'bezorgd' else '')}] -%}
+            {%- endfor -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.cards }}
+
+  # ── post ──────────────────────────────────────────────────────────
+  - type: custom:bubble-card
+    card_type: separator
+    name: Post
+    icon: mdi:email-outline
+  - type: custom:auto-entities
+    card:
+      type: grid
+      columns: 4
+      square: false
+    card_param: cards
+    show_empty: false
+    filter:
+      include:
+        - entity_id: image.huis_postnl_*_letter_*
+          options:
+            type: picture-entity
+            show_name: false
+            show_state: true
+            tap_action: { action: more-info }
+    sort:
+      method: state
+      reverse: true
+
+  # ── dit jaar ──────────────────────────────────────────────────────
+  - type: custom:bubble-card
+    card_type: separator
+    name: Dit jaar
+    icon: mdi:chart-box-outline
+  - type: grid
+    columns: 3
+    square: false
+    cards:
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.pakketten_dit_jaar
+        name: Pakketten
+        icon: mdi:package-variant
+        card_layout: large
+        tap_action: { action: more-info }
+      # show_attribute keeps these as plain attribute reads, no server-side template.
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.pakketten_dit_jaar
+        name: Top afzender
+        icon: mdi:store-outline
+        card_layout: large
+        show_state: false
+        show_attribute: true
+        attribute: top_sender
+        tap_action: { action: more-info }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.pakketten_dit_jaar
+        name: Top vervoerder
+        icon: mdi:truck-outline
+        card_layout: large
+        show_state: false
+        show_attribute: true
+        attribute: top_carrier
+        tap_action: { action: more-info }

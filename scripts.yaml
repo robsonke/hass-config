@@ -1,29 +1,3 @@
-flash_office:
-  alias: Flash Office On
-  sequence:
-  - action: light.turn_on
-    target:
-      entity_id: light.office_light
-  - delay:
-      seconds: 1
-  - action: light.turn_off
-    target:
-      entity_id: light.office_light
-  - action: script.turn_on
-    data:
-      entity_id: script.flash_office_loop
-  mode: single
-  icon: mdi:lightbulb
-flash_office_loop:
-  alias: Flash Lights loop
-  sequence:
-  - delay:
-      seconds: 2
-  - action: script.turn_on
-    data:
-      entity_id: script.flash_office
-  mode: single
-  icon: mdi:lightbulb
 sonos_say:
   alias: Sonos TTS script
   sequence:
@@ -111,7 +85,12 @@ lights_on_away:
     target:
       entity_id:
       - light.socket2_light_couch
-      - light.socket1_light_corner
+      - light.floor_lamp
+    action: light.turn_on
+  - data:
+      brightness_pct: 35
+    target:
+      entity_id: light.ledstrip_book
     action: light.turn_on
   # Behind the seasonal switch: see input_boolean.kerstverlichting.
   - if:
@@ -142,7 +121,12 @@ lights_on_home:
     target:
       entity_id:
       - light.socket2_light_couch
-      - light.socket1_light_corner
+      - light.floor_lamp
+    action: light.turn_on
+  - data:
+      brightness_pct: 35
+    target:
+      entity_id: light.ledstrip_book
     action: light.turn_on
   # Behind the seasonal switch: see input_boolean.kerstverlichting.
   - if:
@@ -159,12 +143,65 @@ lights_on_home:
     target:
       entity_id: input_boolean.lights_downstairs_auto_dark
   mode: single
+lights_ambient_downstairs:
+  alias: Lights on - ambient downstairs
+  # Shared by the morning routine and the leaving-in-the-dark automation.
+  sequence:
+  - action: light.turn_on
+    data:
+      brightness_pct: 30
+    target:
+      entity_id:
+      - light.livingback_light
+      - light.kitchen_light
+      - light.dining_light
+      - light.eva_corridor_light
+      - light.floor_lamp
+  # The couch lamp is brighter than the rest; 25% matches what the dark-evening scripts give it.
+  - action: light.turn_on
+    data:
+      brightness_pct: 25
+    target:
+      entity_id: light.socket2_light_couch
+  # Behind the seasonal switch: see input_boolean.kerstverlichting.
+  - if:
+    - condition: state
+      entity_id: input_boolean.kerstverlichting
+      state: 'on'
+    then:
+    - action: light.turn_on
+      target:
+        entity_id:
+        - light.kerst_binnen
+  mode: single
+lights_last_off:
+  alias: Lights off - last lights downstairs
+  # sleep_well leaves the couch, corner and Christmas lights on; they go off together at bedtime proper.
+  sequence:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.floor_lamp
+      - light.socket2_light_couch
+  - if:
+    - condition: state
+      entity_id: input_boolean.kerstverlichting
+      state: 'on'
+    then:
+    - action: light.turn_off
+      target:
+        entity_id:
+        - light.kerst_binnen
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.lights_downstairs_auto_dark
+  mode: single
 lights_down_stairs_off:
   alias: Lights off - downstairs
   sequence:
   - target:
       entity_id:
-      - light.socket1_light_corner
+      - light.floor_lamp
       - light.socket2_light_couch
       - light.diningtable_light
     data:
@@ -240,42 +277,6 @@ lights_off_upstairs:
       entity_id: light.lights_upstairs
   mode: single
   icon: mdi:lamps-outline
-googlehome_play_sound:
-  alias: Google Home Play MP3
-  mode: single
-  icon: mdi:play
-  sequence:
-  - action: media_player.volume_mute
-    data:
-      entity_id: '{{ googlehome_entity }}'
-      is_volume_muted: true
-  - action: media_player.volume_set
-    data:
-      entity_id: '{{ googlehome_entity }}'
-      volume_level: '{{ volume }}'
-  - action: media_player.volume_mute
-    data:
-      entity_id: '{{ googlehome_entity }}'
-      is_volume_muted: false
-  - action: media_player.play_media
-    data:
-      entity_id: '{{ googlehome_entity }}'
-      media_content_type: music
-      media_content_id: '{{ mp3_url }}'
-  - delay:
-      seconds: '{{ delay }}'
-  - action: media_player.volume_mute
-    data:
-      entity_id: '{{ googlehome_entity }}'
-      is_volume_muted: true
-  - action: media_player.volume_set
-    data:
-      entity_id: '{{ googlehome_entity }}'
-      volume_level: '{{ volume_restore }}'
-  - action: media_player.volume_mute
-    data:
-      entity_id: '{{ googlehome_entity }}'
-      is_volume_muted: false
 sonos_active_control:
   alias: Sonos - control active group member
   description: >
