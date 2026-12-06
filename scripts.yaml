@@ -1,17 +1,18 @@
 sonos_say:
   alias: Sonos TTS script
+  icon: mdi:play
+  mode: queued
   sequence:
   - action: media_player.play_media
     data:
       announce: true
-      media_content_id: media-source://tts/tts.piper?message="{{ message }}"&language=nl_NL
-      media_content_type: music
       extra:
         volume: '{{ volume }}'
+      media_content_id: media-source://tts/tts.home_assistant_cloud?message="{{ message
+        }}"&language=nl-NL&voice=ColetteNeural
+      media_content_type: music
     target:
       entity_id: '{{ sonos_entity }}'
-  mode: queued
-  icon: mdi:play
 sonos_play_sound:
   alias: Sonos Play MP3
   sequence:
@@ -92,7 +93,6 @@ lights_on_away:
     target:
       entity_id: light.ledstrip_book
     action: light.turn_on
-  # Behind the seasonal switch: see input_boolean.kerstverlichting.
   - if:
     - condition: state
       entity_id: input_boolean.kerstverlichting
@@ -102,9 +102,6 @@ lights_on_away:
       target:
         entity_id:
         - light.kerst_binnen
-  # Marks the start of an "automatisch aan door donker" period for the timeline
-  # in the Verlichting beneden pop-up. Only the darkness automations call this
-  # script, so reaching here always means the lights went on because it was dark.
   - action: input_boolean.turn_on
     target:
       entity_id: input_boolean.lights_downstairs_auto_dark
@@ -128,7 +125,6 @@ lights_on_home:
     target:
       entity_id: light.ledstrip_book
     action: light.turn_on
-  # Behind the seasonal switch: see input_boolean.kerstverlichting.
   - if:
     - condition: state
       entity_id: input_boolean.kerstverlichting
@@ -138,14 +134,12 @@ lights_on_home:
       target:
         entity_id:
         - light.kerst_binnen
-  # See lights_on_away - same timeline flag, the "we are home" variant.
   - action: input_boolean.turn_on
     target:
       entity_id: input_boolean.lights_downstairs_auto_dark
   mode: single
 lights_ambient_downstairs:
   alias: Lights on - ambient downstairs
-  # Shared by the morning routine and the leaving-in-the-dark automation.
   sequence:
   - action: light.turn_on
     data:
@@ -157,13 +151,11 @@ lights_ambient_downstairs:
       - light.dining_light
       - light.eva_corridor_light
       - light.floor_lamp
-  # The couch lamp is brighter than the rest; 25% matches what the dark-evening scripts give it.
   - action: light.turn_on
     data:
       brightness_pct: 25
     target:
       entity_id: light.socket2_light_couch
-  # Behind the seasonal switch: see input_boolean.kerstverlichting.
   - if:
     - condition: state
       entity_id: input_boolean.kerstverlichting
@@ -176,7 +168,6 @@ lights_ambient_downstairs:
   mode: single
 lights_last_off:
   alias: Lights off - last lights downstairs
-  # sleep_well leaves the couch, corner and Christmas lights on; they go off together at bedtime proper.
   sequence:
   - action: light.turn_off
     target:
@@ -222,7 +213,6 @@ lights_down_stairs_off:
       - light.ledstrip_book
       - light.ledstrip_tv
     action: light.turn_off
-  # Behind the seasonal switch: see input_boolean.kerstverlichting.
   - if:
     - condition: state
       entity_id: input_boolean.kerstverlichting
@@ -232,9 +222,6 @@ lights_down_stairs_off:
       target:
         entity_id:
         - light.kerst_binnen
-  # Ends the "automatisch aan door donker" period - this script is what the
-  # "turn off lights when lighter" automation calls, i.e. the natural end of
-  # the dark stretch. The bedtime/night automations clear the same flag.
   - action: input_boolean.turn_off
     target:
       entity_id: input_boolean.lights_downstairs_auto_dark
@@ -244,20 +231,12 @@ reload_frontend:
   sequence:
   - action: template.reload
     data: {}
-  # Force HA to re-read the YAML dashboards from disk (touch alone is
-  # unreliable; the frontend's lovelace/config force:true is what actually
-  # invalidates HA's cached config — incl. !included popup/template files).
   - action: browser_mod.javascript
     data:
-      code: >
-        (async () => {
-          try {
-            const conn = document.querySelector('home-assistant').hass.connection;
-            for (const p of ['lovelace-bubble', 'lovelace']) {
-              try { await conn.sendMessagePromise({ type: 'lovelace/config', url_path: p, force: true }); } catch (e) {}
-            }
-          } catch (e) {}
-        })();
+      code: "(async () => {\n  try {\n    const conn = document.querySelector('home-assistant').hass.connection;\n
+        \   for (const p of ['lovelace-bubble', 'lovelace']) {\n      try { await
+        conn.sendMessagePromise({ type: 'lovelace/config', url_path: p, force: true
+        }); } catch (e) {}\n    }\n  } catch (e) {}\n})();\n"
   - action: shell_command.refresh_lovelace
     data: {}
   - action: frontend.reload_themes
@@ -279,10 +258,11 @@ lights_off_upstairs:
   icon: mdi:lamps-outline
 sonos_active_control:
   alias: Sonos - control active group member
-  description: >
-    Resolves the currently-playing member of a media_player group (falls back to
-    the first member) and runs a transport command on just that member. Used by
-    the Bubble dashboard music tiles so play/pause/next don't wake idle speakers.
+  description: 'Resolves the currently-playing member of a media_player group (falls
+    back to the first member) and runs a transport command on just that member. Used
+    by the Bubble dashboard music tiles so play/pause/next don''t wake idle speakers.
+
+    '
   mode: parallel
   max: 10
   fields:
@@ -290,36 +270,35 @@ sonos_active_control:
       description: The media_player group entity_id
       required: true
     command:
-      description: 'play_pause | next | previous'
+      description: play_pause | next | previous
       required: true
   sequence:
-    - variables:
-        members: "{{ state_attr(group, 'entity_id') or [] }}"
-        active: >
-          {% set playing = members | select('is_state', 'playing') | list %}
-          {{ playing[0] if playing else (members[0] if members | count > 0 else group) }}
-    - choose:
-        - conditions: "{{ command == 'next' }}"
-          sequence:
-            - action: media_player.media_next_track
-              target:
-                entity_id: "{{ active }}"
-        - conditions: "{{ command == 'previous' }}"
-          sequence:
-            - action: media_player.media_previous_track
-              target:
-                entity_id: "{{ active }}"
-      default:
-        - action: media_player.media_play_pause
-          target:
-            entity_id: "{{ active }}"
+  - variables:
+      members: '{{ state_attr(group, ''entity_id'') or [] }}'
+      active: '{% set playing = members | select(''is_state'', ''playing'') | list
+        %} {{ playing[0] if playing else (members[0] if members | count > 0 else group)
+        }}
+
+        '
+  - choose:
+    - conditions: '{{ command == ''next'' }}'
+      sequence:
+      - action: media_player.media_next_track
+        target:
+          entity_id: '{{ active }}'
+    - conditions: '{{ command == ''previous'' }}'
+      sequence:
+      - action: media_player.media_previous_track
+        target:
+          entity_id: '{{ active }}'
+    default:
+    - action: media_player.media_play_pause
+      target:
+        entity_id: '{{ active }}'
 open_front_door:
   alias: Voordeur openen
-  # Deliberately a script, not just an iOS Action: the `ios: actions:` push to the
-  # companion app stopped reaching the phone after the 2026.5.4 upgrade. Scripts
-  # stay reachable from CarPlay and Apple Shortcuts too.
   sequence:
-  - action: lock.open          # unlatch — lock reports supported_features 1 (OPEN)
+  - action: lock.open
     target:
       entity_id: lock.nuki_voordeur_slot_lock
   - action: alarm_control_panel.alarm_disarm
@@ -329,9 +308,6 @@ open_front_door:
       code: automation
   mode: single
   icon: mdi:door-open
-# Auping bed, Rob's side (CBU 2, motor 2 - motors 1/3 always 0/0ms). Action:
-# 1=up 2=down 0=stop; TimeInMs 14000/20000 here vs 30000 in pkg_bed.yaml. No
-# retry wrapper: the old script recursed into itself and never reached the bed.
 bed_rob_up:
   alias: Bed Rob up
   icon: mdi:bed-double
@@ -356,9 +332,23 @@ bed_rob_down:
       motor_1_action: 0
       motor_1_time: 0
       motor_2_action: 2
-      # Longer than the 14000 used going up — down needs the extra travel to
-      # reach flat.
       motor_2_time: 20000
       motor_3_action: 0
       motor_3_time: 0
   mode: single
+electricity_price_forecast:
+  alias: Electricity price forecast
+  description: Returns the electricity price in EUR/kWh for every 15 minutes from
+    now until the end of tomorrow (tomorrow only once published, usually after 13:00).
+    Use it to find the cheapest or most expensive moment, e.g. to run the washing
+    machine or dishwasher.
+  icon: mdi:currency-eur
+  mode: single
+  sequence:
+  - action: tibber.get_prices
+    data:
+      start: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+      end: '{{ (now() + timedelta(days=1)).strftime(''%Y-%m-%d 23:59:59'') }}'
+    response_variable: prices
+  - stop: Prices per 15 minutes
+    response_variable: prices

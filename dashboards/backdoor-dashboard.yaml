@@ -156,3 +156,23 @@ views:
                 {%- set on = is_state('switch.shelly_plug_droger_relay','on') -%}
                 {%- set p = states('sensor.shelly_plug_droger_power') | float(0) -%}
                 {{ 'uit' if not on else (('draait · ' ~ (p | round | int) ~ ' W') if p >= 5 else 'stil') }}
+            # Home battery: third tile in the same row, so the dashboard height is unchanged.
+            - type: custom:bubble-card
+              card_type: button
+              button_type: state
+              entity: sensor.omnibattery_system_soc
+              name: Batterij
+              icon: mdi:home-battery
+              card_layout: large
+              tap_action: { action: none }
+              button_action:
+                tap_action: { action: none }
+                hold_action: { action: more-info }
+              styles: |
+                .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const c=parseFloat(hass.states['sensor.omnibattery_system_charge_power']?.state)||0; const d=parseFloat(hass.states['sensor.omnibattery_system_discharge_power']?.state)||0; return c>=5 ? 'rgba(45,170,115,0.16)' : d>=5 ? 'rgba(230,150,40,0.16)' : 'rgba(255,255,255,0.05)'; })()} !important; }
+                .bubble-icon-container { background-color: ${(() => { const c=parseFloat(hass.states['sensor.omnibattery_system_charge_power']?.state)||0; const d=parseFloat(hass.states['sensor.omnibattery_system_discharge_power']?.state)||0; return c>=5 ? 'rgba(45,170,115,0.24)' : d>=5 ? 'rgba(230,150,40,0.24)' : 'rgba(255,255,255,0.08)'; })()} !important; }
+                .bubble-state { font-size: 13px !important; font-weight: 500; color: ${(() => { const c=parseFloat(hass.states['sensor.omnibattery_system_charge_power']?.state)||0; const d=parseFloat(hass.states['sensor.omnibattery_system_discharge_power']?.state)||0; return c>=5 ? '#9ed9bd' : d>=5 ? '#e6b36b' : '#8f8e9e'; })()} !important; }
+              state_content: >-
+                {%- set c = states('sensor.omnibattery_system_charge_power') | float(0) -%}
+                {%- set d = states('sensor.omnibattery_system_discharge_power') | float(0) -%}
+                {{ (states('sensor.omnibattery_system_soc') | float(0) | round | int) ~ '% · ' ~ ('laadt' if c >= 5 else ('ontlaadt' if d >= 5 else 'stil')) }}

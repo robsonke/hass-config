@@ -1,5 +1,5 @@
 # Bubble Card native pop-up (hash #screens) — Screens tile (Huis & auto).
-# Cover slider cards (drag = positie, tap = open/dicht, ↑/■/↓ sub-buttons),
+# Cover cards (open/stop/close inline; the position shows as text),
 # plus the automatic-control toggle and a history graph. See the popup spec.
 type: custom:bubble-card
 card_type: pop-up
@@ -35,48 +35,20 @@ cards:
     square: false
     cards:
       - type: custom:bubble-card
-        card_type: button
-        button_type: slider
+        card_type: cover
         entity: cover.voorraam
         name: Voorkant
         card_layout: large
-        slider_live_update: true
-        tap_action: { action: toggle }
-        hold_action: { action: more-info }
-        sub_button:
-          - icon: mdi:arrow-up
-            tap_action: { action: perform-action, perform_action: cover.open_cover, target: { entity_id: cover.voorraam } }
-            show_background: true
-          - icon: mdi:stop
-            tap_action: { action: perform-action, perform_action: cover.stop_cover, target: { entity_id: cover.voorraam } }
-            show_background: true
-          - icon: mdi:arrow-down
-            tap_action: { action: perform-action, perform_action: cover.close_cover, target: { entity_id: cover.voorraam } }
-            show_background: true
         styles: |
           .bubble-state { font-size: 12.5px !important; color: ${state === 'open' ? '#7db8ec' : '#8fbda6'} !important; }
         state_content: >-
           {%- set p = state_attr('cover.voorraam','current_position') -%}
           {{ '' if p is none else ('open' if p >= 100 else ('dicht' if p <= 0 else (p ~ '%'))) }}
       - type: custom:bubble-card
-        card_type: button
-        button_type: slider
+        card_type: cover
         entity: cover.zijraam
         name: Zijkant
         card_layout: large
-        slider_live_update: true
-        tap_action: { action: toggle }
-        hold_action: { action: more-info }
-        sub_button:
-          - icon: mdi:arrow-up
-            tap_action: { action: perform-action, perform_action: cover.open_cover, target: { entity_id: cover.zijraam } }
-            show_background: true
-          - icon: mdi:stop
-            tap_action: { action: perform-action, perform_action: cover.stop_cover, target: { entity_id: cover.zijraam } }
-            show_background: true
-          - icon: mdi:arrow-down
-            tap_action: { action: perform-action, perform_action: cover.close_cover, target: { entity_id: cover.zijraam } }
-            show_background: true
         styles: |
           .bubble-state { font-size: 12.5px !important; color: ${state === 'open' ? '#7db8ec' : '#8fbda6'} !important; }
         state_content: >-

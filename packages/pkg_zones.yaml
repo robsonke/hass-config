@@ -5,7 +5,8 @@ zone:
   - name: Home
     latitude: !secret latitude_coordinate
     longitude: !secret longitude_coordinate
-    radius: 75
+    # Must exceed AirTag GPS accuracy (up to ~120 m) plus its offset: the strict zone lab needs the whole circle inside.
+    radius: 200
     icon: mdi:home
   - name: !secret work_rob_name
     latitude: !secret work_rob_latitude_coordinate

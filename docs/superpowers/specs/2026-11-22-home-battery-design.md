@@ -48,7 +48,8 @@ feed-in fee. Goals, in Rob's words: **lowest bill, and the most of our own solar
 
 ## Design
 
-1. **Omnibattery runs the battery.** Install it through HACS with the version pinned and no auto-update. Settings:
+1. **Omnibattery runs the battery.** Install it through HACS with the version pinned and no auto-update. Running
+   2.0.0b6 since 2026-12-06 (1.6.1 charged at peak prices); move to 2.0 stable once it ships. Settings:
    - Battery: SolarFlow 2400 AC+, 11 kWh nominal capacity, entered by hand.
    - Grid sensor: a new signed net grid-power sensor, described below.
    - Prices: `sensor.nordpool_kwh_nl_eur_3_10_021`.
@@ -59,26 +60,57 @@ feed-in fee. Goals, in Rob's words: **lowest bill, and the most of our own solar
    `power_produced`: they have a 1000 W deadband. The phase sensors are throttled to 5 s in
    `esphome/slimmelezer-p1.yaml`. If the control loop hunts, lower that throttle to 1 s.
 3. **`packages/pkg_battery.yaml`** holds only the glue:
-   - the battery entities the Energy dashboard needs (charge and discharge energy), if Omnibattery doesn't provide
-     them;
+   - the battery entities the Energy dashboard needs, only if the Zendure or Omnibattery integration does not
+     provide them. Prefer per-direction energy (see 5); fall back to total charge and discharge energy;
    - alerts for "battery offline" and "no setpoint change in N minutes while grid ≠ 0";
    - a **P1 fail-safe**: when the grid sensor goes stale (no update for about 30 s, or `unavailable`), set the
      battery to standby and send a push. The slimmelezer is the only grid meter, so without it Omnibattery steers
      blind. Hand control back automatically once fresh data returns, with a second push.
 4. **Dashboard:** a `bpp_battery.yaml` popup with state of charge, power, mode and today's savings, opened from the
    energy section.
-5. **Energy dashboard:** add the battery through `ha_manage_energy_prefs`.
+5. **Energy dashboard** (needs HA 2026.12 or later): add the battery through `ha_manage_energy_prefs` or the new
+   full-page Settings > Energy screen.
+   - **Per-direction measurement:** if the battery reports it, enter energy per direction (from grid, from solar, to
+     home, to grid). This stops night-time grid charging from showing as solar charging, which matters for the
+     winter cheap-slot charging. If it only reports total in and out, use that; HA then estimates the split.
+   - **Capacity:** pick the battery's usable-capacity sensor instead of typing 11 kWh, if the integration exposes
+     one. It follows capacity loss over the years.
+   - After adding the battery, check the "Energy meters you forgot about" list in Settings > Energy and dismiss or
+     add what it suggests (cabin node, Zendure sensors).
 
 ## Omnibattery settings (chosen during the test install)
 
-Status on 2026-11-23: Omnibattery installed as a test, paused until the batteries are active. The HA sensors below
-already exist in `pkg_energy.yaml` and are live.
+Status on 2026-12-06: batteries live, Omnibattery upgraded to 2.0.0b6. The config migrated without loss. The HA
+sensors below already exist in `pkg_energy.yaml` and are live.
 
 - Grid sensor `sensor.grid_power_net` (W, import positive), meter sign not inverted.
-- Maximum contracted power 15000 W: the 3 × 25 A main breaker with the same margin as the phase limits.
+- Maximum grid import (1.6.1: maximum contracted power) 15000 W: the 3 × 25 A main breaker with the same margin
+  as the phase limits.
 - Solar forecast `sensor.solcast_pv_forecast_forecast_remaining_today`; solar production `sensor.solaredge_ac_power`.
 - Three-phase protection on: `sensor.grid_current_net_l1..l3` (signed, from phase power over voltage), 22 A per
   phase. Ask the installer for L1 or L2; L3 is already the heaviest phase.
+- Battery: discharge 2400 W, SOC 12–100 %, hysteresis 2 %, phase L1 (provisional), re-find by MAC on.
+  Capacity entered by hand, not 0: auto-detection can miss the AB3000L packs. Omnibattery's effective min SOC
+  follows the device's own min SOC, `number.zendure_solarflow_min_soc`: set to 12 % on 2026-12-06.
+- Dynamic pricing: integration Nord Pool (HACS), sensor `sensor.nordpool_kwh_nl_eur_3_10_021`. Export price
+  `sensor.grid_export_price`, integration Nord Pool (HACS) (see below). Zonneplan bonus off.
+- Excluded device (set 2026-12-06): power `sensor.easee_sonke_power`, activity `binary_sensor.easee_sonke_charging`
+  (on/off, so the strict 2.0b5 state words do not apply). Included in consumption, solar surplus allowed, EV charger.
+
+## Export price from 1 January 2027
+
+With net metering gone, an empty export price makes Omnibattery value export at the import price. It then exports
+solar instead of storing it. Before 1 January 2027:
+
+- Add a template sensor `grid_export_price` (EUR/kWh) to `pkg_energy.yaml`: the Nord Pool spot price minus the
+  supplier's feed-in fee. Check whether the contract pays the spot price with or without VAT and energy tax.
+- Give it the same `today`/`tomorrow` attribute layout as the Nord Pool sensor, or Omnibattery cannot read the
+  curve. Verify this against Omnibattery's docs before building.
+- Set it as Omnibattery's export/feed-in price sensor, export price integration Nord Pool (HACS).
+- Built 2026-12-06 in `pkg_energy.yaml`. Rob confirmed: fee €0.0248 (`input_number.solar_feed_in_cost`), spot
+  excl. VAT. Slots before 2027 equal the import spot, so nothing changes until the switch. Omnibattery's import
+  curve is the bare spot (no energy tax or markup), so it underrates self-consumption from 2027: export ~€0.21
+  against import ~€0.29, while the real gap is ~€0.40 against ~€0.21. Revisit after January.
 
 ## Activation checklist (once the batteries are installed)
 
@@ -96,6 +128,8 @@ already exist in `pkg_energy.yaml` and are live.
 
 - The exact Omnibattery option names and the PD tuning profile. Start with its default profile.
 - Which Solcast entity Omnibattery should read.
+- The exact battery fields in the 2026.12 Energy form. The release notes do not name them; check
+  https://www.home-assistant.io/docs/energy/ and which per-direction sensors the Zendure integration exposes.
 - Alert thresholds, chosen after a week of data.
 - Whether `net_power_consumption` needs the battery power added, so the house load stays correct once the battery
   sits behind the meter.
@@ -110,6 +144,13 @@ already exist in `pkg_energy.yaml` and are live.
 - **Cabin temperature sensor:** the ESPHome node described under fire detection. It feeds the frost and heat alerts
   as well, so no separate battery sensor is needed.
 - **Heat:** a closed cabin in summer sun can pass the cells' upper limit. Leave ventilation and shade.
+- **Shed insulation (metal shed), mainly against condensation:** roof first, then the wall behind the battery and the
+  east wall. Stone wool (A1/A2) with an aluminium vapour barrier facing inward, seams taped; never PIR, PUR or EPS.
+  One vent low, one high. Battery a few cm off the wall and floor.
+  RockSono Solid Alu turned out not to be sold; still looking for a stone wool roll with an alu vapour barrier or an
+  alu lamella mat. Simplest fallback: self-adhesive anti-condensation fleece on the roof.
+- **Extinguisher:** a lithium extinguisher (e.g. Ecofex LB6-EF, tested to 600 Wh) cannot stop an 11 kWh pack in
+  runaway; it only helps against an early fire around it. Not frost-proof, so it hangs inside near the cabin door.
 - Alerts in `pkg_battery.yaml` also cover pack temperature (too cold to charge, too hot) and Wi-Fi signal (RSSI),
   if the integration exposes them.
 

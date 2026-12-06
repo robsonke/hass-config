@@ -28,7 +28,7 @@ input_boolean:
   dhw_solar_scheduling:
     name: Tapwater zonnesturing
     icon: mdi:solar-power-variant
-  # Gates WRITES to climate.leaving_water_offset only. The plan and target sensors compute
+  # Gates WRITES to number.bijkeuken_altherma_leaving_water_offset only. The plan and target sensors compute
   # regardless, so a dry run is this switch off with the dashboard showing what it would do.
   hvac_offset_control:
     name: Watertemperatuur-sturing

@@ -89,7 +89,7 @@ cards:
         hold_action: { action: more-info }
         state_content: >-
           {%- set t = states('sensor.hvac_offset_target') | int(0) -%}
-          {%- set a = state_attr('climate.leaving_water_offset','temperature') -%}
+          {%- set a = (states('number.bijkeuken_altherma_leaving_water_offset') if has_value('number.bijkeuken_altherma_leaving_water_offset') else none) -%}
           {{ '%+d' % t }} K · {{ state_attr('sensor.hvac_offset_target','reason') }}{{ (' · Daikin ' ~ ('%+d' % (a | int(0)))) if a is not none else '' }}
         styles: |
           .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const v = parseInt(state); return v > 0 ? 'rgba(240,195,95,0.14)' : v < 0 ? 'rgba(55,138,221,0.16)' : 'rgba(255,255,255,0.04)'; })()} !important; }

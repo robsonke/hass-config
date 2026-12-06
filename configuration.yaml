@@ -2,7 +2,6 @@
 # https://github.com/robsonke/hass-config
 
 lovelace:
-  mode: storage
   dashboards:
     lovelace-bubble:
       mode: yaml

@@ -143,6 +143,8 @@ template:
       min: 18
       max: 32
       step: 1
+      # Without this, an offline heat pump (winter, Modbus down) logs "invalid number state: unknown" every update.
+      availability: "{{ has_value('sensor.fairland_zwembad_wpu_heating_temp_setpoint') }}"
       state: >
         {{ states('sensor.fairland_zwembad_wpu_heating_temp_setpoint') }}
       set_value:

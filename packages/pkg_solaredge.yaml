@@ -99,7 +99,7 @@ input_number:
 template:
   - binary_sensor:
       # Net metering ends on 2027-01-01. Until then export earns the all-in price, so it only loses money below
-      # zero; from then on it earns the spot price minus the feed-in fee, so it loses money below that fee.
+      # zero; from then on it earns the spot price excl. VAT minus the feed-in fee, so it loses money below that fee.
       - name: Teruglevering kost geld
         unique_id: solar_export_unprofitable
         default_entity_id: binary_sensor.solar_export_unprofitable
@@ -108,7 +108,7 @@ template:
           {{ has_value('sensor.nordpool_kwh_nl_eur_3_10_021') and has_value('sensor.current_price_electricity') }}
         state: >
           {% if now().year >= 2027 %}
-            {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0)
+            {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0) / 1.21
                < states('input_number.solar_feed_in_cost') | float(0.0248) }}
           {% else %}
             {{ states('sensor.current_price_electricity') | float(1) < 0 }}

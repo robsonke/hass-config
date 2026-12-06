@@ -18,6 +18,10 @@ recorder:
       - sun
     entity_globs:
       - sensor.browser_*
+      # Add-on and host load: each series costs ~5 MB of long-term statistics for no value.
+      - sensor.*_cpu_percent
+      - sensor.*_memory_percent
+      - sensor.climate_sensor_*_pressure
     event_types:
       - call_service
     entities:
@@ -27,6 +31,20 @@ recorder:
       - sensor.unifi_langeweide_cpu_utilization
       # A 10 KB forecast attribute every 30 minutes, with no history worth keeping.
       - sensor.hourly_forecast
+      # About 4 KB of attributes per state; the template sensors in pkg_altherma read the live state only.
+      - sensor.althermasensors
+      - sensor.disk_use_percent
+      - sensor.memory_use_percent
+      - sensor.processor_use
+      # Derived noise-level helpers and secondary plug readings: ~1.5M rows per 10 days, no history value.
+      - sensor.evabed_sound_level_mean
+      - sensor.evabed_sound_level_std_dev
+      - sensor.evabed_sound_level_alert_threshold
+      - sensor.keuken_ikea_plug_cube_apparent_power
+      - sensor.keuken_ikea_plug_cube_effective_current
+      - sensor.keuken_ikea_plug_cube_apparent_current
+      - sensor.keuken_ikea_plug_cube_power_factor
+      - sensor.keuken_ikea_plug_cube_reactive_current
 
 # See the automation to cleanup sensors too
 

@@ -57,3 +57,7 @@ tasks
 
 # macOS AppleDouble files written on the SMB mount
 ._*
+
+# macOS metadata sidecars written over the network mount
+._*
+.DS_Store

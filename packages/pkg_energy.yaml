@@ -370,10 +370,8 @@ template:
       state_class: total_increasing
       availability: "{{ has_value('sensor.yearly_energy_offpeak') and has_value('sensor.yearly_energy_peak') }}"
       state: "{{ states('sensor.yearly_energy_offpeak')|float(0) + states('sensor.yearly_energy_peak')|float(0) }}"
-    # Grid import/export in kW, summed from the three phases. These exist because the aggregate
-    # power_consumed/power_produced carry an ESPHome `delta: 1` filter on a kW sensor (slimmelezer-p1.yaml
-    # ~78) — a 1000 W deadband that froze them for 40 min at a time. Use these anywhere a single grid
-    # entity is needed; the phase sensors are throttled to 5s with no deadband.
+    # Grid import/export in kW, summed from the three phases. Added while power_consumed/power_produced had
+    # a 1000 W deadband (now 10 W, slimmelezer-p1.yaml ~77); kept because dashboards and grid_power_net use them.
     - unique_id: grid_power_in
       name: "Grid power in"
       icon: mdi:transmission-tower-export
@@ -462,14 +460,17 @@ template:
       unit_of_measurement: kW
       device_class: power
       state_class: measurement
-      # Home load = grid import - export + solar. Solar is AC, not DC: DC is pre-inverter and would overstate
-      # the home load by ~1.5% of production. Grid comes from the deadband-free helpers defined above.
+      # Home load = grid import - export + solar + battery discharge - battery charge. Solar is AC, not DC: DC is
+      # pre-inverter and would overstate the load by ~1.5% of production. Battery terms count as 0 while Omnibattery
+      # reloads, so the house load never goes dark with it.
       availability: >
         {{ has_value('sensor.grid_power_in') and has_value('sensor.grid_power_out')
            and has_value('sensor.solaredge_ac_power') }}
       state: >
         {{ (states('sensor.grid_power_in') | float(0) - states('sensor.grid_power_out') | float(0)
-            + states('sensor.solaredge_ac_power') | float(0) / 1000) | round(3) }}
+            + (states('sensor.solaredge_ac_power') | float(0)
+               + states('sensor.omnibattery_system_discharge_power') | float(0)
+               - states('sensor.omnibattery_system_charge_power') | float(0)) / 1000) | round(3) }}
     - name: "Current Price Electricity"
       unique_id: current_price_electricity
       unit_of_measurement: "EUR/kWh"
@@ -484,7 +485,8 @@ template:
       state: >
         {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0) + (states('input_number.energy_markup') | float(0.1108)) }}
     # Export compensation minus the feed-in fee (input_number.solar_feed_in_cost, pkg_solaredge.yaml). Net metering
-    # pays the all-in price until 2027-01-01; from then on export earns the bare spot price.
+    # pays the all-in price until 2027-01-01; from then on export earns the spot price excl. VAT (the nordpool
+    # sensor is incl. 21% VAT, hence the division).
     - name: "Current Price Electricity Return"
       unique_id: current_price_electricity_return
       unit_of_measurement: "EUR/kWh"
@@ -493,21 +495,52 @@ template:
            and is_number(state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average')) }}
       attributes:
         avg_price: >
-          {% set markup = 0 if now().year >= 2027 else states('input_number.energy_markup') | float(0.1108) %}
-          {{ state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average') | float(0) + markup
-             - states('input_number.solar_feed_in_cost') | float(0.0248) }}
+          {% set avg = state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average') | float(0) %}
+          {% set fee = states('input_number.solar_feed_in_cost') | float(0.0248) %}
+          {% if now().year >= 2027 %}{{ avg / 1.21 - fee }}
+          {% else %}{{ avg + states('input_number.energy_markup') | float(0.1108) - fee }}{% endif %}
       state: >
-        {% set markup = 0 if now().year >= 2027 else states('input_number.energy_markup') | float(0.1108) %}
-        {{ states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0) + markup
-           - states('input_number.solar_feed_in_cost') | float(0.0248) }}
+        {% set spot = states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0) %}
+        {% set fee = states('input_number.solar_feed_in_cost') | float(0.0248) %}
+        {% if now().year >= 2027 %}{{ spot / 1.21 - fee }}
+        {% else %}{{ spot + states('input_number.energy_markup') | float(0.1108) - fee }}{% endif %}
 
-    - name: "Electricity Cost Today"
-      unique_id: electricity_cost_today
-      unit_of_measurement: "EUR"
+    # Export price curve for Omnibattery, in the Nord Pool raw_today/raw_tomorrow layout it parses (ISO strings are
+    # fine). Before 2027 a slot equals the import spot (net metering: export worth the same, as an empty sensor did);
+    # from 2027 spot excl. VAT minus the feed-in fee. Per slot, so 31 Dec already sees the 1 Jan prices right.
+    - name: "Grid Export Price"
+      unique_id: grid_export_price
+      unit_of_measurement: "EUR/kWh"
       availability: >
-        {{ has_value('sensor.accumulated_cost_langeweide') and has_value('sensor.accumulated_reward_langeweide') }}
+        {{ has_value('sensor.nordpool_kwh_nl_eur_3_10_021')
+           and is_number(state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'average')) }}
+      attributes:
+        raw_today: >
+          {% set fee = states('input_number.solar_feed_in_cost') | float(0.0248) %}
+          {% set key = 'raw_today' %}
+          {% set ns = namespace(out=[]) %}
+          {% for e in state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', key) or [] if e.value is number %}
+            {% set s = e.start if e.start is string else e.start.isoformat() %}
+            {% set en = e.end if e.end is string else e.end.isoformat() %}
+            {% set v = e.value / 1.21 - fee if s[:4] | int(0) >= 2027 else e.value %}
+            {% set ns.out = ns.out + [{'start': s, 'end': en, 'value': v | round(4)}] %}
+          {% endfor %}
+          {{ ns.out }}
+        raw_tomorrow: >
+          {% set fee = states('input_number.solar_feed_in_cost') | float(0.0248) %}
+          {% set key = 'raw_tomorrow' %}
+          {% set ns = namespace(out=[]) %}
+          {% for e in state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', key) or [] if e.value is number %}
+            {% set s = e.start if e.start is string else e.start.isoformat() %}
+            {% set en = e.end if e.end is string else e.end.isoformat() %}
+            {% set v = e.value / 1.21 - fee if s[:4] | int(0) >= 2027 else e.value %}
+            {% set ns.out = ns.out + [{'start': s, 'end': en, 'value': v | round(4)}] %}
+          {% endfor %}
+          {{ ns.out }}
       state: >
-        {{ states('sensor.accumulated_cost_langeweide') | float(0) - states('sensor.accumulated_reward_langeweide') | float(0) }}
+        {% set spot = states('sensor.nordpool_kwh_nl_eur_3_10_021') | float(0) %}
+        {% set fee = states('input_number.solar_feed_in_cost') | float(0.0248) %}
+        {{ (spot / 1.21 - fee if now().year >= 2027 else spot) | round(4) }}
 
     - name: "Energy Price Level"
       unique_id: energy_price_level
@@ -602,6 +635,41 @@ template:
           {% set raw = state_attr('sensor.nordpool_kwh_nl_eur_3_10_021', 'raw_today') %}
           {% set slots = ((16 * (raw | count)) / 24) | round(0) | int %}
           {{ (raw | map(attribute='value') | sort | list)[slots - 1] | round(4) }}
+
+  # Net grid cost since midnight from the P1 meter, priced like the Energy Dashboard. Replaces the Tibber Pulse
+  # sensors (dark since 2026-12-04). Polled, not state-driven: the meter updates ~1 Hz. Each poll prices the
+  # energy since the previous one at the current slot price; the first poll after a gap only sets the baseline.
+  - trigger:
+      - trigger: time_pattern
+        seconds: /30
+      - trigger: time
+        at: "00:00:00"
+    variables:
+      cons: >-
+        {{ states('sensor.energy_consumed_tariff_1') | float(0) + states('sensor.energy_consumed_tariff_2') | float(0) }}
+      prod: >-
+        {{ states('sensor.energy_produced_tariff_1') | float(0) + states('sensor.energy_produced_tariff_2') | float(0) }}
+      ok: >-
+        {{ has_value('sensor.energy_consumed_tariff_1') and has_value('sensor.energy_consumed_tariff_2')
+           and has_value('sensor.energy_produced_tariff_1') and has_value('sensor.energy_produced_tariff_2')
+           and has_value('sensor.current_price_electricity') and has_value('sensor.current_price_electricity_return') }}
+    sensor:
+      - name: "Electricity Cost Today"
+        unique_id: electricity_cost_today
+        unit_of_measurement: "EUR"
+        device_class: monetary
+        state: >
+          {% set prev = this.state | float(0) %}
+          {% set lc = this.attributes.get('last_cons') | float(-1) %}
+          {% set lp = this.attributes.get('last_prod') | float(-1) %}
+          {% if trigger.platform == 'time' %}0
+          {% elif ok and lc >= 0 and lp >= 0 and cons >= lc and prod >= lp %}
+          {{ (prev + (cons - lc) * states('sensor.current_price_electricity') | float(0)
+                   - (prod - lp) * states('sensor.current_price_electricity_return') | float(0)) | round(4) }}
+          {% else %}{{ prev }}{% endif %}
+        attributes:
+          last_cons: "{{ cons if ok else this.attributes.get('last_cons') }}"
+          last_prod: "{{ prod if ok else this.attributes.get('last_prod') }}"
 
   # Residual load: whole-house power minus every device the Energy Dashboard tracks. The dashboard shows this
   # gap as an unnamed grey bar; as a live sensor it is something you can hunt with — flip a breaker, watch it

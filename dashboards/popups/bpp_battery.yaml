@@ -1,0 +1,119 @@
+# Bubble Card native pop-up (hash #batterij) — home battery (Zendure SolarFlow, run by Omnibattery).
+# Answers three questions: how full is it, what is it doing and why, and is it paying off.
+type: custom:bubble-card
+card_type: pop-up
+buttons_position: left
+popup_mode: centered
+full_width_on_mobile: true
+width_desktop: 900px
+hash: '#batterij'
+# auto-closes after 1 min without interaction; every tap/click resets the timer
+auto_close: 60000
+name: Thuisbatterij
+icon: mdi:home-battery
+entity: sensor.omnibattery_system_soc
+state_content: >-
+  {%- set soc = states('sensor.omnibattery_system_soc') | float(-1) -%}
+  {%- set c = states('sensor.omnibattery_system_charge_power') | float(0) -%}
+  {%- set d = states('sensor.omnibattery_system_discharge_power') | float(0) -%}
+  {{ (soc | round(0) | int ~ '%') if soc >= 0 else '—' }} ·
+  {%- if c > 50 %} laadt {{ '%.1f' | format(c / 1000) | replace('.', ',') }} kW
+  {%- elif d > 50 %} levert {{ '%.1f' | format(d / 1000) | replace('.', ',') }} kW
+  {%- else %} rust{% endif %}
+styles: |
+  .bubble-button-background { opacity: 1 !important; background-color: ${(() => { const c = parseFloat(hass.states['sensor.omnibattery_system_charge_power']?.state) || 0; const d = parseFloat(hass.states['sensor.omnibattery_system_discharge_power']?.state) || 0; return c > 50 ? 'rgba(70,200,120,0.14)' : d > 50 ? 'rgba(240,195,95,0.14)' : 'rgba(255,255,255,0.04)'; })()} !important; }
+  .bubble-state { font-size: 14px !important; font-weight: 500; }
+cards:
+  # ── nu ────────────────────────────────────────────────────────────
+  - type: custom:bubble-card
+    card_type: separator
+    name: Nu
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      # Omnibattery's own state, translated: why the battery is (not) moving right now.
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.omnibattery_integration_status
+        name: Modus
+        icon: mdi:state-machine
+        card_layout: large
+        tap_action: { action: more-info }
+        state_content: >-
+          {%- set s = states('sensor.omnibattery_integration_status') -%}
+          {%- if is_state('switch.omnibattery_manual_mode', 'on') -%}gepauzeerd
+          {%- else -%}{{ {'grid_charging': 'laadt goedkoop van net', 'price_reserve_hold': 'spaart voor de piek',
+             'balanced': 'meter op nul', 'charging': 'laadt van zon', 'discharging': 'levert aan huis',
+             'ev_charger_pause': 'pauze voor auto', 'ev_discharge_blocked': 'auto laadt',
+             'waiting_for_solar': 'wacht op zon', 'cell_balance_hold': 'cellen balanceren'}.get(s, s) }}
+          {%- endif -%}
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: ${hass.states['switch.omnibattery_manual_mode']?.state === 'on' ? 'rgba(221,86,86,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
+          .bubble-state { font-size: 12.5px !important; }
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.omnibattery_daily_savings
+        name: Besparing vandaag
+        icon: mdi:piggy-bank-outline
+        card_layout: large
+        tap_action: { action: more-info }
+        state_content: >-
+          {%- set v = states('sensor.omnibattery_daily_savings') | float(0) -%}
+          € {{ '%.2f' | format(v) | replace('.', ',') }}
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.batterijhuis_batterijhok_temperatuur
+        name: Batterijhok
+        icon: mdi:thermometer
+        card_layout: large
+        tap_action: { action: more-info }
+        state_content: >-
+          {%- set t = states('sensor.batterijhuis_batterijhok_temperatuur') | float(-99) -%}
+          {{ (t | round(1) ~ ' °C') | replace('.', ',') if t > -99 else 'offline' }}
+      # Both safety latches in one tile: red when a fail-safe or the fire alarm holds the battery still.
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: input_boolean.battery_paused_fire
+        name: Beveiliging
+        icon: mdi:shield-check
+        card_layout: large
+        tap_action: { action: more-info }
+        state_content: >-
+          {%- if is_state('input_boolean.battery_paused_fire', 'on') -%}brandmelding actief
+          {%- elif is_state('input_boolean.battery_paused_p1', 'on') -%}P1-storing
+          {%- else -%}ok{%- endif -%}
+        styles: |
+          .bubble-button-background { opacity: 1 !important; background-color: ${(hass.states['input_boolean.battery_paused_fire']?.state === 'on' || hass.states['input_boolean.battery_paused_p1']?.state === 'on') ? 'rgba(221,86,86,0.16)' : 'rgba(255,255,255,0.04)'} !important; }
+          .bubble-state { font-size: 12.5px !important; }
+  # ── 24 uur ── SOC next to grid power shows the plan at work: charge in cheap slots, hold, then cover the peak.
+  - type: custom:bubble-card
+    card_type: separator
+    name: Laatste 24 uur
+  - type: custom:mini-graph-card
+    entities:
+      - entity: sensor.omnibattery_system_soc
+        name: Lading
+        color: '#46c878'
+      - entity: sensor.grid_power_net
+        name: Net
+        color: '#82bbf0'
+        y_axis: secondary
+        show_fill: false
+    # SOC fixed at 0-100 so the green fill reads as how full the battery is. Grid bounds are soft
+    # (tilde prefix): they stretch on a bigger peak, but keep the scale steady from day to day.
+    lower_bound: 0
+    upper_bound: 100
+    lower_bound_secondary: ~-2000
+    upper_bound_secondary: ~6000
+    show:
+      labels: true
+      labels_secondary: true
+    hour24: true
+    hours_to_show: 24
+    points_per_hour: 4
+    line_width: 2

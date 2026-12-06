@@ -164,8 +164,36 @@ cards:
           state: 'unknown'
         - group: group.monitored_entities
           state: 'none'
+        # sensor.unavailable_entities also counts stuck lux sensors; they are not in the group.
+        - entity_id: binary_sensor.light_sensor_*_stuck
+          state: 'on'
     sort:
       method: name
+  # ── batterijen ────────────────────────────────────────────────────
+  # Every battery-class sensor below 50%, lowest first. The car, the Zendure/Omnibattery home battery and
+  # tablets/phones are excluded: they sit low by design or get charged anyway. show_empty hides an empty card.
+  - type: custom:auto-entities
+    show_empty: false
+    card:
+      type: entities
+      title: Batterijen bijna leeg
+      state_color: false
+    filter:
+      include:
+        - domain: sensor
+          attributes:
+            device_class: battery
+          state: '< 50'
+      exclude:
+        - entity_id: sensor.ix3*
+        - entity_id: sensor.zendure*
+        - entity_id: sensor.omnibattery*
+        - entity_id: sensor.*ipad*
+        - entity_id: sensor.*iphone*
+        - entity_id: sensor.tab_a9*
+    sort:
+      method: state
+      numeric: true
   # ── internet ──────────────────────────────────────────────────────
   - type: custom:bubble-card
     card_type: separator

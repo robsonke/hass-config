@@ -236,7 +236,6 @@ cards:
     # at x=372); the extra width is its own SVG canvas. zoom: 0.8 was tried and changes nothing.
     entities:
       grid:
-        # Not power_consumed/power_produced: those carry a 1000 W deadband (see sensor.grid_power_in).
         entity:
           consumption: sensor.grid_power_in
           production: sensor.grid_power_out
@@ -246,6 +245,15 @@ cards:
       solar:
         entity: sensor.solaredge_ac_power
         display_zero_state: true
+      # The card's battery "consumption" is discharge into the house, "production" is charging.
+      battery:
+        entity:
+          consumption: sensor.omnibattery_system_discharge_power
+          production: sensor.omnibattery_system_charge_power
+        state_of_charge: sensor.omnibattery_system_soc
+        name: Batterij
+        display_state: two_way
+        color_circle: true
       home:
         entity: sensor.net_power_consumption
       fossil_fuel_percentage:

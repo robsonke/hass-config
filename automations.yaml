@@ -1346,7 +1346,6 @@
     event_type: timer.finished
     event_data:
       entity_id: timer.alarm_pause
-  # Only re-arm an empty house; otherwise the "both away" automation arms it later.
   conditions:
   - condition: state
     entity_id: zone.home
@@ -2019,7 +2018,6 @@
       hours: 0
       minutes: 1
       seconds: 0
-  # Both directions without delay: when the filter pump stops, the heat pump must stop with it (no flow).
   - trigger: state
     entity_id:
     - binary_sensor.pool_pump_active
@@ -2413,6 +2411,8 @@
   - condition: numeric_state
     entity_id: sensor.hue_motion_sensor_shower_temperature
     below: 20
+  - condition: time
+    after: 06:00:00
   actions:
   - variables:
       started: '{{ now().timestamp() }}'
@@ -2501,7 +2501,6 @@
     entity_id:
     - binary_sensor.window_masterbed_1_openclose_contact
     - binary_sensor.window_masterbedroom_2_contact
-  # The window boundaries only count when the automation actually runs at them.
   - trigger: time
     at:
     - '10:00:00'
@@ -3291,7 +3290,7 @@
           zijn beperkt tot {{ target }}%.{% endif %}"
   variables:
     target: '{% if is_state(''binary_sensor.solar_export_unprofitable'', ''off'')
-      %}100{% elif now().year < 2027 or states(''sensor.current_price_electricity'')
+      %}100{% elif now().year < 2027 or states(''sensor.current_price_electricity_return'')
       | float(1) < 0 %}0{% else %}{% set house_w = states(''sensor.net_power_consumption'')
       | float(0) * 1000 %}{% set max_w = states(''sensor.solaredge_max_active_power'')
       | float(9500) %}{{ [[((house_w - 100) / max_w * 100) | round(0, ''floor''),
@@ -3754,10 +3753,11 @@
     for 45 minutes, the unit is not reheating and something is broken. Notify only,
     do not act - intervening would mask the real problem.
 
-    Reads the LOCAL water heater: the Onecta tank sensor lags 20-40 min and raised a false
-    alarm on 24 Nov 2026 (tank back at 42 by 22:00, cloud still said 32 at 22:22). The
-    from_state guard stops a blip or restart from rearming the trigger on an unchanged value;
-    the platform check comes first because trigger.from_state is undefined otherwise.'
+    Reads the LOCAL water heater: the Onecta tank sensor lags 20-40 min and raised
+    a false alarm on 24 Nov 2026 (tank back at 42 by 22:00, cloud still said 32 at
+    22:22). The from_state guard stops a blip or restart from rearming the trigger
+    on an unchanged value; the platform check comes first because trigger.from_state
+    is undefined otherwise.'
   triggers:
   - trigger: numeric_state
     entity_id: water_heater.domestic_hot_water_tank
@@ -3768,7 +3768,8 @@
   conditions:
   - condition: template
     value_template: "{{ trigger.platform != 'numeric_state'\n   or (trigger.from_state
-      is not none\n       and trigger.from_state.attributes.current_temperature is number) }}"
+      is not none\n       and trigger.from_state.attributes.current_temperature is
+      number) }}"
   actions:
   - action: persistent_notification.create
     metadata: {}
@@ -3776,12 +3777,13 @@
       notification_id: dhw_tank_cold
       title: Tapwatervat blijft koud
       message: Het tapwatervat staat al 45 minuten onder 36 graden ({{ state_attr('water_heater.domestic_hot_water_tank',
-        'current_temperature') }} °C). De warmtepomp verwarmt niet bij. Controleer de unit.
+        'current_temperature') }} °C). De warmtepomp verwarmt niet bij. Controleer
+        de unit.
   mode: single
 - id: hvac_apply_lwt_offset
   alias: HVAC - Pas de watertemperatuur-offset toe
   description: 'Writes sensor.hvac_offset_target to the Daikin''s leaving-water offset,
-    at most 3 K per write. This is the only automation that touches climate.leaving_water_offset,
+    at most 3 K per write. This is the only automation that touches number.bijkeuken_altherma_leaving_water_offset,
     a daikin_onecta cloud entity with a 200-call daily budget.
 
     The trigger on the offset''s own temperature attribute is what completes a capped
@@ -3792,8 +3794,7 @@
   - trigger: state
     entity_id: sensor.hvac_offset_target
   - trigger: state
-    entity_id: climate.leaving_water_offset
-    attribute: temperature
+    entity_id: number.bijkeuken_altherma_leaving_water_offset
   - trigger: homeassistant
     event: start
   conditions:
@@ -3810,22 +3811,20 @@
     above: 30
   - condition: template
     alias: Offset entity readable and not already at target
-    value_template: "{{ has_value('climate.leaving_water_offset')\n   and state_attr('climate.leaving_water_offset',
-      'temperature') | is_number\n   and (state_attr('climate.leaving_water_offset',
-      'temperature') | float)\n       != (states('sensor.hvac_offset_target') | float)
+    value_template: "{{ has_value('number.bijkeuken_altherma_leaving_water_offset')\n   and (states('number.bijkeuken_altherma_leaving_water_offset')
+      | float)\n       != (states('sensor.hvac_offset_target') | float)
       }}"
   actions:
   - variables:
-      current: '{{ state_attr(''climate.leaving_water_offset'', ''temperature'') |
-        float }}'
+      current: '{{ states(''number.bijkeuken_altherma_leaving_water_offset'') | float }}'
       target: '{{ states(''sensor.hvac_offset_target'') | float }}'
       next: '{{ (current + ([[target - current, -3] | max, 3] | min)) | round(0) |
         int }}'
-  - action: climate.set_temperature
+  - action: number.set_value
     target:
-      entity_id: climate.leaving_water_offset
+      entity_id: number.bijkeuken_altherma_leaving_water_offset
     data:
-      temperature: '{{ next }}'
+      value: '{{ next }}'
   mode: restart
 - id: hvac_park_daikin_room_setpoint
   alias: HVAC - Houd het Daikin kamersetpoint geparkeerd
@@ -3841,9 +3840,9 @@
     Gated on enable_automatic_hvac, not on hvac_offset_control, so the dry run (phase
     2) has the parked setpoint without any offset writes. One Onecta write per drift.'
   variables:
-    parked: "{{ ([((states('input_number.hvac_band_high') | float(21.5)\n
-      \           + states('input_number.hvac_daikin_sensor_bias') | float(0)) * 2)
-      | round(0) / 2, 30] | min) }}"
+    parked: "{{ ([((states('input_number.hvac_band_high') | float(21.5)\n            +
+      states('input_number.hvac_daikin_sensor_bias') | float(0)) * 2) | round(0) /
+      2, 30] | min) }}"
   triggers:
   - trigger: state
     entity_id: climate.room_temperature
@@ -3879,9 +3878,9 @@
   mode: single
 - id: hvac_band_from_thermostat
   alias: HVAC - Comfortband boven volgt onder
-  description: 'Comforttemperatuur (hvac_band_low) is the one comfort setting. The band
-    top follows 2 K above it, so the price and sun plan has room to shift heat, capped
-    at the band_high helper max of 24.'
+  description: Comforttemperatuur (hvac_band_low) is the one comfort setting. The
+    band top follows 2 K above it, so the price and sun plan has room to shift heat,
+    capped at the band_high helper max of 24.
   triggers:
   - trigger: state
     entity_id: input_number.hvac_band_low
@@ -3892,15 +3891,15 @@
     event: start
   conditions:
   - condition: template
-    value_template: "{{ has_value('input_number.hvac_band_low')
-      and states('input_number.hvac_band_high') | float(-1)
-          != [states('input_number.hvac_band_low') | float + 2, 24] | min }}"
+    value_template: '{{ has_value(''input_number.hvac_band_low'') and states(''input_number.hvac_band_high'')
+      | float(-1) != [states(''input_number.hvac_band_low'') | float + 2, 24] | min
+      }}'
   actions:
   - action: input_number.set_value
     target:
       entity_id: input_number.hvac_band_high
     data:
-      value: "{{ [states('input_number.hvac_band_low') | float + 2, 24] | min }}"
+      value: '{{ [states(''input_number.hvac_band_low'') | float + 2, 24] | min }}'
   mode: restart
 - id: switch_master_main
   alias: Switches - Master bedroom main light
@@ -4240,13 +4239,13 @@
   mode: single
 - id: boris_away_notification
   alias: Katten - Boris buiten huis gezien
-  description: Notify Rob and Steffi when Boris's AirTag puts him more than 200 m
+  description: Notify Rob and Steffi when Boris's AirTag puts him more than 300 m
     from home. A template trigger fires on crossing that distance, so it also catches
-    him wandering further after first leaving the 75 m home zone; it re-arms once
-    he is back under 200 m.
+    him wandering further after first leaving the 200 m home zone; it re-arms once
+    he is back under 300 m.
   triggers:
   - trigger: template
-    value_template: '{{ distance(''device_tracker.findmy_boris'') | float(0) > 0.2
+    value_template: '{{ distance(''device_tracker.findmy_boris'') | float(0) > 0.3
       }}'
   conditions: []
   actions:

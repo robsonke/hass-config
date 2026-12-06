@@ -978,6 +978,7 @@ views:
           - !include popups/bpp_climate_upstairs.yaml  # #klimaat-boven
           - !include popups/bpp_energy_usage.yaml   # #energie
           - !include popups/bpp_energy_dhw.yaml     # #warm-water
+          - !include popups/bpp_battery.yaml        # #batterij ← Energie card sub-button
           - !include popups/bpp_pool_garden.yaml    # #zwembad
           - !include popups/bpp_light_garden.yaml   # #verlichting-tuin
           - !include popups/bpp_bbq_garden.yaml     # #bbq
@@ -1370,6 +1371,13 @@ views:
                 show_icon: false
                 show_name: false
                 show_background: true
+              - entity: sensor.omnibattery_system_soc   # battery SOC, opens #batterij
+                icon: mdi:home-battery
+                show_state: true
+                show_icon: true
+                show_name: false
+                show_background: true
+                tap_action: { action: navigate, navigation_path: '#batterij' }
             modules: [bubble_neon_icon_only]
             state_content: >-
               {%- set usage = states('sensor.net_power_consumption') | float(0) -%}

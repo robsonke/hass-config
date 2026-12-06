@@ -17,7 +17,7 @@ template:
       # dead calm. Buienradar's wind direction sensor is text ("ONO"), so the bearing falls back to its weather entity.
       # Rain comes from the piezo gauge, not met.no, which said rainy at 0.0 mm/h. Thunder, snow and hail stay
       # with the forecast; the gauge cannot tell those apart. Above 4 mm/h counts as pouring.
-      condition_template: >-
+      condition: >-
         {%- set fc = states('weather.home') if has_value('weather.home')
               else (states('weather.kloetinge') if has_value('weather.kloetinge') else none) -%}
         {%- set rate = states('sensor.rate_rain_piezo') | float(none) -%}
@@ -29,18 +29,18 @@ template:
         {%- else -%}
           {{ fc }}
         {%- endif -%}
-      temperature_template: >-
+      temperature: >-
         {{ states('sensor.temp') | float(states('sensor.kloetinge_temperature') | float(none)) }}
-      wind_bearing_template: >-
+      wind_bearing: >-
         {{ states('sensor.winddir') | float(state_attr('weather.kloetinge', 'wind_bearing')) }}
-      wind_speed_template: >-
+      wind_speed: >-
         {{ states('sensor.windspeed') | float(states('sensor.kloetinge_wind_speed') | float(none)) }}
-      humidity_template: >-
+      humidity: >-
         {{ states('sensor.humidity') | float(states('sensor.kloetinge_humidity') | float(none)) }}
-      forecast_daily_template: "{{ state_attr('sensor.today_maximum_temperature', 'forecast') }}"
+      forecast_daily: "{{ state_attr('sensor.today_maximum_temperature', 'forecast') }}"
       # The animated weather card's hour row and slide through the hours need this; it takes no separate forecast entity.
-      forecast_hourly_template: "{{ state_attr('sensor.hourly_forecast', 'forecast') }}"
-      pressure_template: >-
+      forecast_hourly: "{{ state_attr('sensor.hourly_forecast', 'forecast') }}"
+      pressure: >-
         {{ states('sensor.baromrel') | float(state_attr('weather.home', 'pressure')) }}
       temperature_unit: °C
       visibility_unit: km
